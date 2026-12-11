@@ -112,6 +112,7 @@ export component MainWindow inherits Window {
     callback selection-changed(int, bool);
     callback batch-title-requested(string);
     callback filter-changed(string);
+    callback sort-requested(string);
 
     MenuBar {
         Menu {
@@ -328,13 +329,13 @@ export component MainWindow inherits Window {
                         HorizontalBox {
                             padding: 6px;
                             spacing: 0px;
-                            Text { text: "Dateiname"; width: 190px; font-weight: 600; color: #303943; }
-                            Text { text: "Pfad"; width: 180px; font-weight: 600; color: #303943; }
-                            Text { text: "Tag"; width: 55px; font-weight: 600; color: #303943; }
-                            Text { text: "Titel"; width: 160px; font-weight: 600; color: #303943; }
-                            Text { text: "Artist"; width: 130px; font-weight: 600; color: #303943; }
-                            Text { text: "Album"; horizontal-stretch: 1; font-weight: 600; color: #303943; }
-                            Text { text: "Status"; width: 150px; font-weight: 600; color: #303943; }
+                            Button { text: "Dateiname"; width: 190px; clicked => { root.sort-requested("filename"); } }
+                            Button { text: "Pfad"; width: 180px; clicked => { root.sort-requested("path"); } }
+                            Button { text: "Tag"; width: 55px; clicked => { root.sort-requested("format"); } }
+                            Button { text: "Titel"; width: 160px; clicked => { root.sort-requested("title"); } }
+                            Button { text: "Artist"; width: 130px; clicked => { root.sort-requested("artist"); } }
+                            Button { text: "Album"; horizontal-stretch: 1; clicked => { root.sort-requested("album"); } }
+                            Button { text: "Status"; width: 150px; clicked => { root.sort-requested("state"); } }
                         }
                     }
 

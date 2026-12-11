@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use mp3tag_core::actions::ActionRegistry;
-use mp3tag_core::library::{LibraryFile, LibraryState, MetadataField};
+use mp3tag_core::library::{LibraryFile, LibraryState, MetadataField, SortColumn};
 use mp3tag_core::lookup::{
     LookupCandidate, LookupProvider, LookupQuery, MatchConfidence, OfflineMockProvider,
     ProviderKind,
@@ -133,6 +133,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.set_lookup_result(format!("MusicBrainz Offline Preview\n{changes}").into());
                 ui.set_status_text("Lookup-Vorschau erstellt".into());
             }
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak_ui = ui.as_weak();
+        ui.on_sort_requested(move |column| {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            let mut session = state.borrow_mut();
+            let requested = match column.as_str() {
+                "filename" => SortColumn::Filename,
+                "path" => SortColumn::Path,
+                "format" => SortColumn::Format,
+                "title" => SortColumn::Title,
+                "artist" => SortColumn::Artist,
+                "album" => SortColumn::Album,
+                "state" => SortColumn::State,
+                _ => return,
+            };
+            if session.sort.column == requested {
+                session.sort.descending = !session.sort.descending;
+            } else {
+                session.sort.column = requested;
+                session.sort.descending = false;
+            }
+            set_rows(&ui, &session);
         });
     }
 
