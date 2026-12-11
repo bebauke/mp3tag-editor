@@ -42,6 +42,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "save" => ui.set_status_text(
                     "Speichern über die Toolbar oder nach einer Änderung verfügbar".into(),
                 ),
+                "save-all" => {
+                    let mut session = state.borrow_mut();
+                    let report = session.save_all();
+                    set_rows(&ui, &session);
+                    ui.set_status_text(
+                        format!("{} Datei(en) gespeichert", report.succeeded.len()).into(),
+                    );
+                }
                 "file-browser" | "filter" => {
                     ui.set_status_text(format!("Ansicht: {action}").into());
                 }
@@ -124,6 +132,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .join("\n");
                 ui.set_lookup_result(format!("MusicBrainz Offline Preview\n{changes}").into());
                 ui.set_status_text("Lookup-Vorschau erstellt".into());
+            }
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak_ui = ui.as_weak();
+        ui.on_batch_title_requested(move |title| {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            let mut session = state.borrow_mut();
+            match session.edit_selected(MetadataField::Title, title.as_str()) {
+                Ok(count) => {
+                    set_rows(&ui, &session);
+                    ui.set_status_text(format!("Titel auf {count} Datei(en) angewendet").into());
+                }
+                Err(error) => ui.set_status_text(format!("Batch-Fehler: {error}").into()),
             }
         });
     }
@@ -442,6 +468,7 @@ fn set_rows(ui: &MainWindow, session: &LibraryState) {
         .collect::<Vec<_>>();
     ui.set_files(ModelRc::from(Rc::new(VecModel::from(rows))));
     ui.set_file_count_text(format!("{} Dateien", session.files.len()).into());
+    ui.set_selection_count(session.selection.len() as i32);
     ui.set_selected_index(
         session
             .active_file

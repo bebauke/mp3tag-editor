@@ -81,6 +81,8 @@ export component MainWindow inherits Window {
     in-out property <string> file-count-text: "0 Dateien";
     in-out property <bool> has-file: false;
     in-out property <bool> dirty: false;
+    in-out property <int> selection-count: 0;
+    in-out property <string> batch-title-value;
     in-out property <bool> settings-visible: false;
     in-out property <bool> settings-recursive: false;
     in-out property <bool> settings-show-hidden: false;
@@ -106,6 +108,7 @@ export component MainWindow inherits Window {
     callback save-requested(string, string, string, string);
     callback file-selected(int);
     callback selection-changed(int, bool);
+    callback batch-title-requested(string);
 
     MenuBar {
         Menu {
@@ -221,6 +224,7 @@ export component MainWindow inherits Window {
                 Button { text: "Speichern"; enabled: root.has-file && root.dirty; accessible-label: "Änderungen speichern"; clicked => {
                     root.save-requested(root.file-path, root.title-value, root.artist-value, root.album-value);
                 } }
+                Button { text: "Alle speichern"; enabled: root.selection-count > 0; clicked => { root.action-requested("save-all"); } }
                 Rectangle { width: 1px; background: #cbd2da; }
                 Button { text: "↶"; enabled: false; accessible-label: "Rückgängig"; }
                 Button { text: "↷"; enabled: false; accessible-label: "Wiederholen"; }
@@ -356,6 +360,28 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
+            }
+        }
+
+        HorizontalBox {
+            height: 40px;
+            padding: 5px;
+            spacing: 8px;
+            Text {
+                text: root.selection-count + " ausgewählt";
+                vertical-alignment: center;
+                color: #39434f;
+            }
+            Text { text: "Titel für Auswahl:"; vertical-alignment: center; color: #39434f; }
+            LightLineEdit {
+                text <=> root.batch-title-value;
+                field-label: "Titel für ausgewählte Dateien";
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: "Auf Auswahl anwenden";
+                enabled: root.selection-count > 0;
+                clicked => { root.batch-title-requested(root.batch-title-value); }
             }
         }
 
