@@ -213,6 +213,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     {
         let state = Rc::clone(&state);
+        let settings = Rc::clone(&settings);
+        let weak_ui = ui.as_weak();
+        ui.on_folder_requested(move || {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            let Some(path) = rfd::FileDialog::new().pick_folder() else {
+                return;
+            };
+            let recursive = settings.borrow().recursive_scan;
+            let mut session = state.borrow_mut();
+            let report = session.open_folder(path, recursive);
+            if let Some(id) = report.added.last().copied() {
+                session.active_file = Some(id);
+                set_rows(&ui, &session);
+                if let Some(file) = session.files.get(&id) {
+                    populate_editor(&ui, file);
+                }
+                ui.set_status_text(format!("{} Dateien geladen", report.added.len()).into());
+            } else {
+                ui.set_status_text("Keine unterstützten MP3-Dateien gefunden".into());
+            }
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
         let weak_ui = ui.as_weak();
         ui.on_cover_import_requested(move || {
             let Some(ui) = weak_ui.upgrade() else {

@@ -95,6 +95,7 @@ export component MainWindow inherits Window {
 
     callback load-requested(string);
     callback browse-requested();
+    callback folder-requested();
     callback action-requested(string);
     callback settings-saved(bool, bool);
     callback rename-plan-requested(string);
@@ -214,7 +215,7 @@ export component MainWindow inherits Window {
                 padding: 5px;
                 spacing: 6px;
                 Button { text: "Öffnen"; primary: true; enabled: true; accessible-label: "Dateien öffnen"; clicked => { root.browse-requested(); } }
-                Button { text: "Ordner"; enabled: false; accessible-label: "Ordner öffnen"; }
+                Button { text: "Ordner"; enabled: true; accessible-label: "Ordner öffnen"; clicked => { root.folder-requested(); } }
                 Button { text: "Speichern"; enabled: root.has-file && root.dirty; accessible-label: "Änderungen speichern"; clicked => {
                     root.save-requested(root.file-path, root.title-value, root.artist-value, root.album-value);
                 } }
