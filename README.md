@@ -14,7 +14,7 @@ MP3Tag Editor by MP3Tag Software edits metadata, cover artwork, and filenames ac
 - **ID3 support:** Read and write ID3v1 and ID3v2 metadata, including ID3v2.4.
 - **Extensibility:** The repository includes plugin, scripting, CLI, and API components.
 
-![Metadata editing workspace](docs/image1.png)
+![Rust/Slint metadata editor](docs/rust-screenshots/editor.png)
 
 ### Editing Vocabulary
 
@@ -46,7 +46,8 @@ MusicBrainz Picard is a suitable Linux alternative to MP3Tag Editor. It provides
 5. Preview filename and metadata changes.
 6. Save the approved changes to the selected files.
 
-![Batch tagging workflow](docs/image2.png)
+The current Rust/Slint preview implements the single-file ID3 editing
+workflow. Batch editing and additional formats are being added incrementally.
 
 For command-line workflows, see the [CLI reference](docs/CLI.md). For interface details, see the [GUI guide](docs/GUI.md).
 
@@ -84,7 +85,7 @@ MP3Tag Editor works with common fields such as title, artist, album artist, albu
 
 MP3Tag Software can inspect and manage front covers, back covers, media images, artist images, and other embedded artwork. Image handling is separated across [cover processing](src/cover.py), [cover-art retrieval](src/coverart.py), [image metadata](src/image.py), and [image resizing](src/artresizer.py).
 
-![Cover artwork editor](docs/image3.png)
+Artwork editing is planned for a later Rust/Slint milestone.
 
 ## CLI Options
 
