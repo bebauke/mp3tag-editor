@@ -46,6 +46,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             genre: "Indie Rock".into(),
             length: "04:32".into(),
             bitrate: "977 kbps".into(),
+            selected: number == 1,
         })
         .collect::<Vec<_>>();
     ui.set_files(ModelRc::from(std::rc::Rc::new(VecModel::from(rows))));

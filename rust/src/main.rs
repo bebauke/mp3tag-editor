@@ -131,6 +131,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let state = Rc::clone(&state);
         let weak_ui = ui.as_weak();
+        ui.on_selection_changed(move |index, selected| {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            let mut session = state.borrow_mut();
+            let ids = session.visible_ids();
+            let Some(id) = ids.get(index as usize).copied() else {
+                return;
+            };
+            let _ = session.select(id, selected);
+            set_rows(&ui, &session);
+            ui.set_status_text(format!("{} Datei(en) ausgewählt", session.selection.len()).into());
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak_ui = ui.as_weak();
         ui.on_rename_plan_requested(move |pattern| {
             let Some(ui) = weak_ui.upgrade() else {
                 return;
@@ -420,7 +438,7 @@ fn set_rows(ui: &MainWindow, session: &LibraryState) {
     let rows = visible_ids
         .iter()
         .filter_map(|id| session.files.get(id))
-        .map(file_row)
+        .map(|file| file_row(file, session.selection.contains(&file.id)))
         .collect::<Vec<_>>();
     ui.set_files(ModelRc::from(Rc::new(VecModel::from(rows))));
     ui.set_file_count_text(format!("{} Dateien", session.files.len()).into());
@@ -433,7 +451,7 @@ fn set_rows(ui: &MainWindow, session: &LibraryState) {
     );
 }
 
-fn file_row(file: &LibraryFile) -> FileRow {
+fn file_row(file: &LibraryFile, selected: bool) -> FileRow {
     FileRow {
         filename: file_name(&file.path).into(),
         path: file
@@ -463,6 +481,7 @@ fn file_row(file: &LibraryFile) -> FileRow {
             .into(),
         length: "".into(),
         bitrate: "".into(),
+        selected,
     }
 }
 

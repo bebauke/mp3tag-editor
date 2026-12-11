@@ -12,6 +12,7 @@ export struct FileRow {
     genre: string,
     length: string,
     bitrate: string,
+    selected: bool,
 }
 
 component Panel inherits Rectangle {
@@ -104,6 +105,7 @@ export component MainWindow inherits Window {
     callback cover-remove-requested();
     callback save-requested(string, string, string, string);
     callback file-selected(int);
+    callback selection-changed(int, bool);
 
     MenuBar {
         Menu {
@@ -339,6 +341,11 @@ export component MainWindow inherits Window {
                             HorizontalBox {
                                 padding: 6px;
                                 spacing: 0px;
+                                CheckBox {
+                                    checked: row.selected;
+                                    accessible-label: "Datei auswählen";
+                                    toggled => { root.selection-changed(index, self.checked); }
+                                }
                                 Text { text: row.filename; width: 190px; color: #28323c; overflow: elide; }
                                 Text { text: row.path; width: 180px; color: #4a5560; overflow: elide; }
                                 Text { text: row.format; width: 55px; color: #28323c; }
