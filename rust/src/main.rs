@@ -4,6 +4,10 @@ use std::rc::Rc;
 
 use mp3tag_core::actions::ActionRegistry;
 use mp3tag_core::library::{LibraryFile, LibraryState, MetadataField};
+use mp3tag_core::lookup::{
+    LookupCandidate, LookupProvider, LookupQuery, MatchConfidence, OfflineMockProvider,
+    ProviderKind,
+};
 use mp3tag_core::model::NumberPair;
 use mp3tag_core::rename::{RenameInput, RenameSettings, plan_rename};
 use mp3tag_core::settings::Settings;
@@ -21,6 +25,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     clear_editor(&ui);
 
     {
+        let state = Rc::clone(&state);
         let settings = Rc::clone(&settings);
         let weak_ui = ui.as_weak();
         ui.on_action_requested(move |action| {
@@ -39,7 +44,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_status_text(format!("Ansicht: {action}").into());
                 }
                 "lookup" | "lookup-sources" => {
-                    ui.set_status_text("Lookup-Service ist vorbereitet".into());
+                    let session = state.borrow();
+                    let query = session
+                        .active_file
+                        .and_then(|id| session.files.get(&id))
+                        .and_then(|file| file.metadata.title.clone())
+                        .unwrap_or_default();
+                    ui.set_lookup_query(query.into());
+                    ui.set_lookup_result(
+                        "Provider-Vorschau starten, um mögliche Änderungen zu sehen".into(),
+                    );
+                    ui.set_lookup_visible(true);
                 }
                 "rename-preview" => {
                     ui.set_rename_preview_text("Muster eingeben und Vorschau aktualisieren".into());
@@ -60,6 +75,53 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 other => {
                     ui.set_status_text(format!("Aktion: {other}").into());
                 }
+            }
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak_ui = ui.as_weak();
+        ui.on_lookup_requested(move |query| {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            let active = state
+                .borrow()
+                .active_file
+                .and_then(|id| state.borrow().files.get(&id).cloned());
+            let Some(file) = active else {
+                ui.set_lookup_result("Keine Datei ausgewählt".into());
+                return;
+            };
+            let candidate = LookupCandidate {
+                provider: ProviderKind::MusicBrainz,
+                id: "offline-preview".into(),
+                title: Some(query.to_string()),
+                artist: file.metadata.artists.first().cloned(),
+                album: file.metadata.album.clone(),
+                track_number: file.metadata.track.as_ref().map(|track| track.number),
+                year: file.metadata.year.clone(),
+                confidence: MatchConfidence::Exact,
+                score: 100,
+            };
+            let provider = OfflineMockProvider::new(ProviderKind::MusicBrainz, vec![candidate]);
+            let result = provider.lookup(
+                &LookupQuery::from_metadata(&file.metadata),
+                &mp3tag_core::lookup::CancellationToken::new(),
+            );
+            if let Some(candidate) = result.candidates.first() {
+                let diff = candidate.preview_diff(&file.metadata);
+                let changes = diff
+                    .changes
+                    .iter()
+                    .map(|change| {
+                        format!("{}: {:?} → {:?}", change.field, change.before, change.after)
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                ui.set_lookup_result(format!("MusicBrainz Offline Preview\n{changes}").into());
+                ui.set_status_text("Lookup-Vorschau erstellt".into());
             }
         });
     }
