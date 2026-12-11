@@ -99,6 +99,8 @@ export component MainWindow inherits Window {
     callback settings-saved(bool, bool);
     callback rename-plan-requested(string);
     callback lookup-requested(string);
+    callback cover-import-requested();
+    callback cover-remove-requested();
     callback save-requested(string, string, string, string);
     callback file-selected(int);
 
@@ -286,6 +288,19 @@ export component MainWindow inherits Window {
                         image-fit: contain;
                         vertical-stretch: 1;
                         accessible-label: "Cover-Art";
+                    }
+                    HorizontalBox {
+                        spacing: 6px;
+                        Button {
+                            text: "Cover hinzufügen";
+                            enabled: root.has-file;
+                            clicked => { root.cover-import-requested(); }
+                        }
+                        Button {
+                            text: "Entfernen";
+                            enabled: root.has-file;
+                            clicked => { root.cover-remove-requested(); }
+                        }
                     }
                 }
             }

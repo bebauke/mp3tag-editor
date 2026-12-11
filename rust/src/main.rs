@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -9,6 +10,7 @@ use mp3tag_core::lookup::{
     ProviderKind,
 };
 use mp3tag_core::model::NumberPair;
+use mp3tag_core::model::{Artwork, ArtworkType};
 use mp3tag_core::rename::{RenameInput, RenameSettings, plan_rename};
 use mp3tag_core::settings::Settings;
 use mp3tag_core::ui::{FileRow, MainWindow};
@@ -212,6 +214,69 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let state = Rc::clone(&state);
         let weak_ui = ui.as_weak();
+        ui.on_cover_import_requested(move || {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            let Some(path) = rfd::FileDialog::new()
+                .add_filter("Bilder", &["jpg", "jpeg", "png", "webp"])
+                .pick_file()
+            else {
+                return;
+            };
+            let Ok(data) = fs::read(&path) else {
+                ui.set_status_text("Cover konnte nicht gelesen werden".into());
+                return;
+            };
+            let mime_type = match path.extension().and_then(|extension| extension.to_str()) {
+                Some("png") => "image/png",
+                Some("webp") => "image/webp",
+                _ => "image/jpeg",
+            };
+            let artwork = Artwork {
+                mime_type: mime_type.to_owned(),
+                picture_type: ArtworkType::FrontCover,
+                description: String::new(),
+                data,
+            };
+            let mut session = state.borrow_mut();
+            let Some(active) = session.active_file else {
+                return;
+            };
+            if let Some(file) = session.files.get_mut(&active) {
+                file.metadata.artwork = vec![artwork];
+                file.state = mp3tag_core::library::FileState::Dirty;
+                let file = file.clone();
+                populate_editor(&ui, &file);
+                ui.set_status_text("Cover geändert — bitte speichern".into());
+            }
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak_ui = ui.as_weak();
+        ui.on_cover_remove_requested(move || {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            let mut session = state.borrow_mut();
+            let Some(active) = session.active_file else {
+                return;
+            };
+            if let Some(file) = session.files.get_mut(&active) {
+                file.metadata.artwork.clear();
+                file.state = mp3tag_core::library::FileState::Dirty;
+                let file = file.clone();
+                populate_editor(&ui, &file);
+                ui.set_status_text("Cover entfernt — bitte speichern".into());
+            }
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak_ui = ui.as_weak();
         ui.on_load_requested(move |path| {
             let Some(ui) = weak_ui.upgrade() else {
                 return;
@@ -401,6 +466,11 @@ fn populate_editor(ui: &MainWindow, file: &LibraryFile) {
     ui.set_track_value(format_pair(file.metadata.track.as_ref()).into());
     ui.set_disc_value(format_pair(file.metadata.disc.as_ref()).into());
     ui.set_comment_value(file.metadata.comment.clone().unwrap_or_default().into());
+    if let Some(artwork) = file.metadata.artwork.first() {
+        ui.set_cover_image(slint::Image::load_from_data(&artwork.data, None).unwrap_or_default());
+    } else {
+        ui.set_cover_image(slint::Image::default());
+    }
     ui.set_has_file(true);
     ui.set_dirty(file.state == mp3tag_core::library::FileState::Dirty);
 }
