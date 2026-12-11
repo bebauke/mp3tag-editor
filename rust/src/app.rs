@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::metadata::{MetadataError, WriteOptions, WriteReport, read, write_atomic};
-use crate::model::TrackMetadata;
+use crate::model::{TrackMetadata, parse_number_pair};
 
 /// Application-facing state for one selected file.
 ///
@@ -11,6 +11,17 @@ pub struct EditorState {
     pub path: PathBuf,
     pub metadata: TrackMetadata,
     pub dirty: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ExtendedFields {
+    pub album_artist: String,
+    pub composer: String,
+    pub genre: String,
+    pub year: String,
+    pub track: String,
+    pub disc: String,
+    pub comment: String,
 }
 
 impl EditorState {
@@ -41,10 +52,30 @@ impl EditorState {
         self.metadata.album = non_empty(album.into());
         self.dirty = true;
     }
+
+    pub fn set_extended_fields(&mut self, fields: ExtendedFields) {
+        self.metadata.album_artist = non_empty(fields.album_artist);
+        self.metadata.composer = non_empty(fields.composer);
+        self.metadata.genre = split_values(fields.genre);
+        self.metadata.year = non_empty(fields.year);
+        self.metadata.track = parse_number_pair(&fields.track);
+        self.metadata.disc = parse_number_pair(&fields.disc);
+        self.metadata.comment = non_empty(fields.comment);
+        self.dirty = true;
+    }
 }
 
 fn non_empty(value: String) -> Option<String> {
     (!value.is_empty()).then_some(value)
+}
+
+fn split_values(value: String) -> Vec<String> {
+    value
+        .split(';')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 #[cfg(test)]
