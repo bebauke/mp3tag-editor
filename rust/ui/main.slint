@@ -86,8 +86,67 @@ export component MainWindow inherits Window {
 
     callback load-requested(string);
     callback browse-requested();
+    callback action-requested(string);
     callback save-requested(string, string, string, string);
     callback file-selected(int);
+
+    MenuBar {
+        Menu {
+            title: "Datei";
+            MenuItem {
+                title: "Öffnen";
+                shortcut: @keys(Control + O);
+                activated => { root.browse-requested(); }
+            }
+            MenuItem {
+                title: "Speichern";
+                shortcut: @keys(Control + S);
+                activated => { root.action-requested("save"); }
+            }
+            MenuSeparator {}
+            MenuItem {
+                title: "Beenden";
+                shortcut: @keys(Control + Q);
+                activated => { root.action-requested("quit"); }
+            }
+        }
+        Menu {
+            title: "Bearbeiten";
+            MenuItem { title: "Ausschneiden"; shortcut: @keys(Control + X); enabled: false; }
+            MenuItem { title: "Einfügen"; shortcut: @keys(Control + V); enabled: false; }
+            MenuItem { title: "Rückgängig"; activated => { root.action-requested("undo"); } }
+            MenuItem { title: "Wiederholen"; activated => { root.action-requested("redo"); } }
+        }
+        Menu {
+            title: "Ansicht";
+            MenuItem { title: "Datei-Browser"; shortcut: @keys(Control + B); activated => { root.action-requested("file-browser"); } }
+            MenuItem { title: "Filterleiste"; shortcut: @keys(Control + Shift + F); activated => { root.action-requested("filter"); } }
+        }
+        Menu {
+            title: "Aktionen";
+            MenuItem { title: "Lookup"; shortcut: @keys(Control + L); activated => { root.action-requested("lookup"); } }
+            MenuItem { title: "Clustern"; shortcut: @keys(Control + U); activated => { root.action-requested("cluster"); } }
+            MenuItem { title: "Aktualisieren"; shortcut: @keys(Control + R); activated => { root.action-requested("refresh"); } }
+            MenuItem { title: "Tags aus Dateinamen"; shortcut: @keys(Control + Shift + T); activated => { root.action-requested("tags-from-filename"); } }
+        }
+        Menu {
+            title: "Tag";
+            MenuItem { title: "Tag-Editor"; activated => { root.action-requested("tag-editor"); } }
+            MenuItem { title: "Dateiinformationen"; shortcut: @keys(Control + I); activated => { root.action-requested("info"); } }
+        }
+        Menu {
+            title: "Quellen";
+            MenuItem { title: "MusicBrainz / Discogs Lookup"; activated => { root.action-requested("lookup-sources"); } }
+        }
+        Menu {
+            title: "Werkzeuge";
+            MenuItem { title: "Einstellungen"; activated => { root.action-requested("settings"); } }
+        }
+        Menu {
+            title: "Hilfe";
+            MenuItem { title: "Über Mp3tag"; activated => { root.action-requested("help"); } }
+        }
+    }
 
     VerticalBox {
         spacing: 0px;
@@ -130,25 +189,6 @@ export component MainWindow inherits Window {
                         Text { text: "×"; color: #39434f; font-size: 20px; horizontal-alignment: center; }
                     }
                 }
-            }
-        }
-
-        Rectangle {
-            height: 32px;
-            background: #f6f7f8;
-            HorizontalBox {
-                padding: 5px;
-                spacing: 22px;
-                Text { text: "Datei"; color: #28323c; }
-                Text { text: "Bearbeiten"; color: #28323c; }
-                Text { text: "Ansicht"; color: #28323c; }
-                Text { text: "Konverter"; color: #28323c; }
-                Text { text: "Aktionen"; color: #28323c; }
-                Text { text: "Tag"; color: #28323c; }
-                Text { text: "Quellen"; color: #28323c; }
-                Text { text: "Werkzeuge"; color: #28323c; }
-                Text { text: "Hilfe"; color: #28323c; }
-                Rectangle { horizontal-stretch: 1; }
             }
         }
 
