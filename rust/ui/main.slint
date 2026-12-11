@@ -83,6 +83,9 @@ export component MainWindow inherits Window {
     in-out property <bool> settings-visible: false;
     in-out property <bool> settings-recursive: false;
     in-out property <bool> settings-show-hidden: false;
+    in-out property <bool> rename-visible: false;
+    in-out property <string> rename-pattern: "%track% - %title%";
+    in-out property <string> rename-preview-text;
     in-out property <image> cover-image;
     in property <[FileRow]> files;
     in-out property <int> selected-index: -1;
@@ -91,6 +94,7 @@ export component MainWindow inherits Window {
     callback browse-requested();
     callback action-requested(string);
     callback settings-saved(bool, bool);
+    callback rename-plan-requested(string);
     callback save-requested(string, string, string, string);
     callback file-selected(int);
 
@@ -132,6 +136,7 @@ export component MainWindow inherits Window {
             MenuItem { title: "Clustern"; shortcut: @keys(Control + U); activated => { root.action-requested("cluster"); } }
             MenuItem { title: "Aktualisieren"; shortcut: @keys(Control + R); activated => { root.action-requested("refresh"); } }
             MenuItem { title: "Tags aus Dateinamen"; shortcut: @keys(Control + Shift + T); activated => { root.action-requested("tags-from-filename"); } }
+            MenuItem { title: "Dateinamen-Vorschau"; activated => { root.action-requested("rename-preview"); } }
         }
         Menu {
             title: "Tag";
@@ -399,6 +404,51 @@ export component MainWindow inherits Window {
                         );
                         root.settings-visible = false;
                     }
+                }
+            }
+        }
+    }
+
+    if root.rename-visible: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 120px;
+        width: 520px;
+        height: 240px;
+        background: #ffffff;
+        border-color: #9aa8b7;
+        border-width: 1px;
+        border-radius: 6px;
+
+        VerticalBox {
+            padding: 18px;
+            spacing: 10px;
+            Text {
+                text: "Dateinamen-Vorschau";
+                color: #1d2732;
+                font-size: 18px;
+                font-weight: 600;
+            }
+            Text { text: "Muster (%title%, %artist%, %album%, %track%)"; color: #39434f; }
+            LightLineEdit {
+                text <=> root.rename-pattern;
+                field-label: "Dateinamensmuster";
+            }
+            Text {
+                text: root.rename-preview-text;
+                color: #39434f;
+                overflow: elide;
+            }
+            HorizontalBox {
+                spacing: 8px;
+                Rectangle { horizontal-stretch: 1; }
+                Button {
+                    text: "Schließen";
+                    clicked => { root.rename-visible = false; }
+                }
+                Button {
+                    text: "Vorschau aktualisieren";
+                    primary: true;
+                    clicked => { root.rename-plan-requested(root.rename-pattern); }
                 }
             }
         }

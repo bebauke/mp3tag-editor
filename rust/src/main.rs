@@ -5,6 +5,7 @@ use std::rc::Rc;
 use mp3tag_core::actions::ActionRegistry;
 use mp3tag_core::library::{LibraryFile, LibraryState, MetadataField};
 use mp3tag_core::model::NumberPair;
+use mp3tag_core::rename::{RenameInput, RenameSettings, plan_rename};
 use mp3tag_core::settings::Settings;
 use mp3tag_core::ui::{FileRow, MainWindow};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -40,6 +41,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "lookup" | "lookup-sources" => {
                     ui.set_status_text("Lookup-Service ist vorbereitet".into());
                 }
+                "rename-preview" => {
+                    ui.set_rename_preview_text("Muster eingeben und Vorschau aktualisieren".into());
+                    ui.set_rename_visible(true);
+                }
                 "cluster" | "refresh" | "tags-from-filename" | "info" | "tag-editor" => {
                     ui.set_status_text(format!("Aktion: {action}").into());
                 }
@@ -54,6 +59,58 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 other => {
                     ui.set_status_text(format!("Aktion: {other}").into());
+                }
+            }
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak_ui = ui.as_weak();
+        ui.on_rename_plan_requested(move |pattern| {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            let session = state.borrow();
+            let Some(active) = session.active_file.and_then(|id| session.files.get(&id)) else {
+                ui.set_rename_preview_text("Keine Datei ausgewählt".into());
+                return;
+            };
+            let input = RenameInput {
+                path: active.path.clone(),
+                title: active.metadata.title.clone(),
+                artist: active.metadata.artists.first().cloned(),
+                album: active.metadata.album.clone(),
+                track: active.metadata.track.as_ref().map(|track| track.number),
+            };
+            let settings = RenameSettings {
+                pattern: pattern.to_string(),
+                dry_run: true,
+                existing_paths: session
+                    .files
+                    .values()
+                    .map(|file| file.path.clone())
+                    .collect(),
+            };
+            match plan_rename(&[input], &settings) {
+                Ok(plan) => {
+                    let preview = plan
+                        .operations
+                        .first()
+                        .map(|operation| {
+                            format!(
+                                "{} → {}",
+                                operation.source.display(),
+                                operation.destination.display()
+                            )
+                        })
+                        .unwrap_or_else(|| "Keine Änderung geplant".to_owned());
+                    ui.set_rename_preview_text(preview.into());
+                    ui.set_status_text("Rename-Vorschau erstellt".into());
+                }
+                Err(error) => {
+                    ui.set_rename_preview_text(format!("Fehler: {error}").into());
+                    ui.set_status_text("Rename-Muster ungültig".into());
                 }
             }
         });
