@@ -11,10 +11,17 @@ From this directory:
 cargo run -- path\to\file.mp3
 ```
 
-The current UI supports loading an ID3-tagged file, editing title, artist and
-album, and saving through the validated atomic-write path.
+Open MP3 files or a folder from the right-hand action sidebar. Edit tags in the
+left pane and use the sidebar to save the selection, edit a batch title, manage
+the current cover, or open the rename and offline lookup previews.
 
-![Rust/Slint editor preview](../docs/rust-screenshots/editor.png)
+**Settings → Appearance** offers System, Light, and Dark. The application and
+standard Slint Fluent widgets use the same palette. System follows the desktop,
+and an explicit choice is saved for the next launch.
+
+![Rust/Slint editor, light theme](../docs/rust-screenshots/editor.png)
+
+[Dark theme screenshot](../docs/rust-screenshots/editor-dark.png)
 
 ## Checks
 
@@ -30,7 +37,8 @@ The README screenshot is generated from the Rust/Slint UI with the headless
 software renderer:
 
 ```powershell
-cargo run --example capture_ui -- ..\docs\rust-screenshots\editor.png
+cargo run --example capture_ui -- ..\docs\rust-screenshots\editor.png light
+cargo run --example capture_ui -- ..\docs\rust-screenshots\editor-dark.png dark
 ```
 
 UI tests use Slint's headless testing backend. They do not require a display

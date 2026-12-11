@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 use crate::metadata::{MetadataError, WriteOptions, read, write_atomic};
-use crate::model::{TrackMetadata, parse_number_pair};
+use crate::model::{Artwork, TrackMetadata, parse_number_pair};
 
 pub type FileId = u64;
 
@@ -42,6 +42,22 @@ pub struct LibraryFile {
     pub original_metadata: TrackMetadata,
     pub state: FileState,
     pub error: Option<FileError>,
+}
+
+impl LibraryFile {
+    pub fn has_changes(&self) -> bool {
+        self.metadata != self.original_metadata
+    }
+
+    fn update_metadata(&mut self, metadata: TrackMetadata) {
+        self.metadata = metadata;
+        self.state = if self.has_changes() {
+            FileState::Dirty
+        } else {
+            FileState::Ready
+        };
+        self.error = None;
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +112,8 @@ pub enum LibraryError {
     UnsupportedFormat { path: String },
     #[error("file is not loaded: {id}")]
     UnknownFile { id: FileId },
+    #[error("Track und Disc müssen eine Nummer oder ein Paar wie 3/12 sein")]
+    InvalidNumber,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,11 +200,24 @@ impl LibraryState {
     }
 
     pub fn open_folder(&mut self, root: impl Into<PathBuf>, recursive: bool) -> OpenReport {
+        self.scan_folder(root, recursive, true)
+    }
+
+    pub fn scan_folder(
+        &mut self,
+        root: impl Into<PathBuf>,
+        recursive: bool,
+        show_hidden: bool,
+    ) -> OpenReport {
         let root = root.into();
         self.root = Some(root.clone());
         let mut paths = Vec::new();
-        collect_audio_files(&root, recursive, &mut paths);
-        self.open_files(paths)
+        let mut failures = Vec::new();
+        collect_audio_files(&root, recursive, show_hidden, &mut paths, &mut failures);
+        paths.sort();
+        let mut report = self.open_files(paths);
+        report.failed.extend(failures);
+        report
     }
 
     pub fn visible_ids(&self) -> Vec<FileId> {
@@ -262,29 +293,84 @@ impl LibraryState {
         field: MetadataField,
         value: &str,
     ) -> Result<usize, LibraryError> {
-        let ids: Vec<_> = self.selection.iter().copied().collect();
-        let before = ids
+        let updates = self
+            .selection
             .iter()
-            .filter_map(|id| self.files.get(id).map(|file| (*id, file.metadata.clone())))
-            .collect();
-        for id in &ids {
-            let file = self
-                .files
-                .get_mut(id)
-                .ok_or(LibraryError::UnknownFile { id: *id })?;
-            set_field(&mut file.metadata, field, value);
-            file.state = FileState::Dirty;
-            file.error = None;
+            .map(|&id| {
+                self.edited_metadata(id, &[(field, value)])
+                    .map(|metadata| (id, metadata))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(self.apply_edits(updates))
+    }
+
+    pub fn edit_file(
+        &mut self,
+        id: FileId,
+        fields: &[(MetadataField, &str)],
+    ) -> Result<usize, LibraryError> {
+        let metadata = self.edited_metadata(id, fields)?;
+        Ok(self.apply_edits(vec![(id, metadata)]))
+    }
+
+    pub fn edit_artwork(
+        &mut self,
+        id: FileId,
+        artwork: Vec<Artwork>,
+    ) -> Result<usize, LibraryError> {
+        let file = self
+            .files
+            .get(&id)
+            .ok_or(LibraryError::UnknownFile { id })?;
+        let mut metadata = file.metadata.clone();
+        metadata.artwork = artwork;
+        Ok(self.apply_edits(vec![(id, metadata)]))
+    }
+
+    fn edited_metadata(
+        &self,
+        id: FileId,
+        fields: &[(MetadataField, &str)],
+    ) -> Result<TrackMetadata, LibraryError> {
+        let file = self
+            .files
+            .get(&id)
+            .ok_or(LibraryError::UnknownFile { id })?;
+        let mut metadata = file.metadata.clone();
+        for &(field, value) in fields {
+            if matches!(field, MetadataField::Track | MetadataField::Disc)
+                && !value.trim().is_empty()
+                && (parse_number_pair(value).is_none()
+                    || value
+                        .split_once('/')
+                        .is_some_and(|(_, total)| total.trim().parse::<u32>().is_err()))
+            {
+                return Err(LibraryError::InvalidNumber);
+            }
+            set_field(&mut metadata, field, value);
         }
-        let after = ids
-            .iter()
-            .filter_map(|id| self.files.get(id).map(|file| (*id, file.metadata.clone())))
-            .collect();
-        if before != after {
-            self.undo.push(EditSnapshot { before, after });
+        Ok(metadata)
+    }
+
+    fn apply_edits(&mut self, updates: Vec<(FileId, TrackMetadata)>) -> usize {
+        let mut snapshot = EditSnapshot {
+            before: BTreeMap::new(),
+            after: BTreeMap::new(),
+        };
+        for (id, metadata) in updates {
+            let file = self.files.get_mut(&id).expect("edit targets a loaded file");
+            if file.metadata != metadata {
+                snapshot.before.insert(id, file.metadata.clone());
+                snapshot.after.insert(id, metadata.clone());
+                file.update_metadata(metadata);
+            }
+        }
+        let count = snapshot.before.len();
+        if count > 0 {
+            self.undo.push(snapshot);
             self.redo.clear();
         }
-        Ok(ids.len())
+        count
     }
 
     pub fn can_undo(&self) -> bool {
@@ -324,7 +410,7 @@ impl LibraryState {
         let ids: Vec<_> = self
             .files
             .values()
-            .filter(|file| file.state == FileState::Dirty)
+            .filter(|file| file.has_changes())
             .map(|file| file.id)
             .collect();
         self.save_ids(ids)
@@ -337,7 +423,7 @@ impl LibraryState {
                 report.skipped.push(id);
                 continue;
             };
-            if file.state != FileState::Dirty {
+            if !file.has_changes() {
                 report.skipped.push(id);
                 continue;
             }
@@ -377,9 +463,7 @@ impl LibraryState {
 fn apply_snapshot(state: &mut LibraryState, snapshot: &BTreeMap<FileId, TrackMetadata>) {
     for (id, metadata) in snapshot {
         if let Some(file) = state.files.get_mut(id) {
-            file.metadata = metadata.clone();
-            file.state = FileState::Dirty;
-            file.error = None;
+            file.update_metadata(metadata.clone());
         }
     }
 }
@@ -405,6 +489,7 @@ impl FileErrorKind {
                 MetadataError::InvalidPath { .. } => Self::Io,
             },
             LibraryError::UnknownFile { .. } => Self::Unknown,
+            LibraryError::InvalidNumber => Self::Validation,
         }
     }
 }
@@ -424,15 +509,49 @@ fn set_field(metadata: &mut TrackMetadata, field: MetadataField, value: &str) {
     }
 }
 
-fn collect_audio_files(root: &Path, recursive: bool, result: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(root) else {
-        return;
+fn collect_audio_files(
+    root: &Path,
+    recursive: bool,
+    show_hidden: bool,
+    result: &mut Vec<PathBuf>,
+    failures: &mut Vec<OpenFailure>,
+) {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) => {
+            failures.push(OpenFailure {
+                path: root.to_owned(),
+                message: error.to_string(),
+            });
+            return;
+        }
     };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() && recursive {
-            collect_audio_files(&path, true, result);
-        } else if path.is_file() && is_supported(&path) {
+    for entry in entries {
+        let item = entry.and_then(|entry| Ok((entry.path(), fs::symlink_metadata(entry.path())?)));
+        let (path, metadata) = match item {
+            Ok(item) => item,
+            Err(error) => {
+                failures.push(OpenFailure {
+                    path: root.to_owned(),
+                    message: error.to_string(),
+                });
+                continue;
+            }
+        };
+        #[cfg(windows)]
+        let (hidden, link) = {
+            use std::os::windows::fs::MetadataExt;
+            let attributes = metadata.file_attributes();
+            (attributes & 2 != 0, attributes & 0x400 != 0)
+        };
+        #[cfg(not(windows))]
+        let (hidden, link) = (false, metadata.file_type().is_symlink());
+        if link || (!show_hidden && (hidden || filename(&path).starts_with('.'))) {
+            continue;
+        }
+        if metadata.is_dir() && recursive {
+            collect_audio_files(&path, true, show_hidden, result, failures);
+        } else if metadata.is_file() && is_supported(&path) {
             result.push(path);
         }
     }
@@ -557,7 +676,46 @@ mod tests {
         assert!(library.can_undo());
         assert_eq!(library.undo(), 1);
         assert_eq!(library.files[&7].metadata.title, None);
+        assert!(!library.files[&7].has_changes());
         assert_eq!(library.redo(), 1);
         assert_eq!(library.files[&7].metadata.title.as_deref(), Some("New"));
+    }
+
+    #[test]
+    fn editor_changes_are_grouped_without_clobbering_batch_selection() {
+        let mut library = LibraryState::default();
+        for id in [1, 2] {
+            library.files.insert(
+                id,
+                super::LibraryFile {
+                    id,
+                    path: format!("{id}.mp3").into(),
+                    metadata: TrackMetadata::default(),
+                    original_metadata: TrackMetadata::default(),
+                    state: FileState::Ready,
+                    error: None,
+                },
+            );
+            library.selection.insert(id);
+        }
+        let invalid = [
+            (MetadataField::Title, "Test"),
+            (MetadataField::Track, "1/invalid"),
+        ];
+        assert!(library.edit_file(1, &invalid).is_err());
+        assert!(!library.files[&1].has_changes());
+        assert!(!library.can_undo());
+
+        let valid = [
+            (MetadataField::Title, "Test"),
+            (MetadataField::Track, "1/12"),
+        ];
+        assert_eq!(library.edit_file(1, &valid).unwrap(), 1);
+        assert_eq!(library.selection.len(), 2);
+        assert!(library.files[&1].has_changes());
+        assert!(!library.files[&2].has_changes());
+        assert_eq!(library.undo(), 1);
+        assert!(!library.files[&1].has_changes());
+        assert!(!library.can_undo());
     }
 }

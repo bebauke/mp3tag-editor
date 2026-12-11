@@ -1,0 +1,20 @@
+import { Palette, VerticalBox } from "std-widgets.slint";
+
+export component ActionSection inherits VerticalBox {
+    in property <string> heading;
+
+    padding: 0px;
+    spacing: 5px;
+    vertical-stretch: 0;
+
+    Text {
+        text: root.heading;
+        color: Palette.foreground;
+        font-weight: 600;
+        font-size: 13px;
+        preferred-height: 23px;
+        vertical-alignment: center;
+    }
+
+    @children
+}

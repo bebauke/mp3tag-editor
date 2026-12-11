@@ -1,4 +1,7 @@
-import { Button, CheckBox, HorizontalBox, ListView, ScrollView, VerticalBox } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, HorizontalBox, LineEdit, ListView, Palette, ScrollView, VerticalBox } from "std-widgets.slint";
+import { ActionSection } from "action-sidebar.slint";
+
+export enum Appearance { system, light, dark }
 
 export struct FileRow {
     filename: string,
@@ -18,52 +21,39 @@ export struct FileRow {
 }
 
 component Panel inherits Rectangle {
-    background: #f7f8fa;
-    border-color: #cbd2da;
+    background: Palette.background;
+    border-color: Palette.border;
     border-width: 1px;
 }
 
 component FieldLabel inherits Text {
-    color: #39434f;
+    color: Palette.foreground;
     font-size: 12px;
 }
 
-component LightLineEdit inherits Rectangle {
-    in-out property <string> text;
-    in property <bool> enabled: true;
+component EditorField inherits LineEdit {
     in property <string> field-label;
-    callback edited;
-
-    height: 32px;
-    min-width: 120px;
-    background: root.enabled ? #ffffff : #eef0f2;
-    border-color: root.enabled ? #b7c0ca : #d5dbe1;
-    border-width: 1px;
-    border-radius: 3px;
-
-    TextInput {
-        x: 10px;
-        y: 1px;
-        width: parent.width - 20px;
-        height: parent.height - 2px;
-        text <=> root.text;
-        color: root.enabled ? #1d2732 : #707984;
-        enabled: root.enabled;
-        accessible-role: text-input;
-        accessible-label: root.field-label;
-        accessible-enabled: root.enabled;
-        accessible-value <=> root.text;
-        edited => { root.edited(); }
-    }
+    min-width: 64px;
+    accessible-label: root.field-label;
 }
 
 export component MainWindow inherits Window {
     title: "Mp3tag";
     no-frame: true;
     resize-border-width: 6px;
-    width: 1536px;
-    height: 1024px;
-    background: #edf0f3;
+    preferred-width: 1400px;
+    preferred-height: 880px;
+    min-width: 900px;
+    min-height: 540px;
+    background: Palette.alternate-background;
+    in property <Appearance> appearance: Appearance.system;
+    changed appearance => { root.apply-appearance(); }
+    init => { root.apply-appearance(); }
+
+    function apply-appearance() {
+        Palette.color-scheme = root.appearance == Appearance.light ? ColorScheme.light
+            : root.appearance == Appearance.dark ? ColorScheme.dark : ColorScheme.unknown;
+    }
 
     in-out property <string> file-path;
     in-out property <string> current-file-name: "Keine Datei ausgewählt";
@@ -79,15 +69,25 @@ export component MainWindow inherits Window {
     in-out property <string> composer-value;
     in-out property <string> disc-value;
     in-out property <string> filter-value;
-    in-out property <string> status-text: "Dateipfad unten eingeben und „Laden“ drücken";
+    in-out property <string> status-text: "Dateien oder Ordner über die Aktionsleiste öffnen";
     in-out property <string> file-count-text: "0 Dateien";
     in-out property <bool> has-file: false;
     in-out property <bool> dirty: false;
+    in-out property <bool> can-save-all;
+    in-out property <bool> can-save-selected;
+    in-out property <bool> active-selected;
+    in-out property <bool> can-undo;
+    in-out property <bool> can-redo;
+    in-out property <bool> show-filter: true;
+    in-out property <bool> show-files: true;
+    in-out property <bool> show-editor: true;
+    in-out property <bool> show-cover: true;
     in-out property <int> selection-count: 0;
     in-out property <string> batch-title-value;
     in-out property <bool> settings-visible: false;
     in-out property <bool> settings-recursive: false;
     in-out property <bool> settings-show-hidden: false;
+    in-out property <int> settings-theme-index: 0;
     in-out property <bool> rename-visible: false;
     in-out property <string> rename-pattern: "%track% - %title%";
     in-out property <string> rename-preview-text;
@@ -95,6 +95,7 @@ export component MainWindow inherits Window {
     in-out property <string> lookup-query;
     in-out property <string> lookup-result;
     in-out property <image> cover-image;
+    in-out property <bool> has-cover;
     in property <[FileRow]> files;
     in-out property <int> selected-index: -1;
 
@@ -102,7 +103,7 @@ export component MainWindow inherits Window {
     callback browse-requested();
     callback folder-requested();
     callback action-requested(string);
-    callback settings-saved(bool, bool);
+    callback settings-saved(bool, bool, int);
     callback rename-plan-requested(string);
     callback lookup-requested(string);
     callback cover-import-requested();
@@ -114,6 +115,14 @@ export component MainWindow inherits Window {
     callback filter-changed(string);
     callback sort-requested(string);
 
+    function save-editor() {
+        root.save-requested(root.file-path, root.title-value, root.artist-value, root.album-value);
+    }
+
+    function close-editor() {
+        root.close();
+    }
+
     MenuBar {
         Menu {
             title: "Datei";
@@ -123,35 +132,48 @@ export component MainWindow inherits Window {
                 activated => { root.browse-requested(); }
             }
             MenuItem {
+                title: "Ordner öffnen";
+                shortcut: @keys(Control + E);
+                activated => { root.folder-requested(); }
+            }
+            MenuItem {
                 title: "Speichern";
                 shortcut: @keys(Control + S);
-                activated => { root.action-requested("save"); }
+                enabled: root.can-save-selected || (root.dirty && root.active-selected);
+                activated => { root.save-editor(); }
             }
+            MenuItem { title: "Alle speichern"; enabled: root.dirty || root.can-save-all; activated => { root.action-requested("save-all"); } }
             MenuSeparator {}
             MenuItem {
                 title: "Beenden";
                 shortcut: @keys(Control + Q);
-                activated => { root.action-requested("quit"); }
+                activated => { root.close-editor(); }
             }
         }
         Menu {
             title: "Bearbeiten";
             MenuItem { title: "Ausschneiden"; shortcut: @keys(Control + X); enabled: false; }
             MenuItem { title: "Einfügen"; shortcut: @keys(Control + V); enabled: false; }
-            MenuItem { title: "Rückgängig"; activated => { root.action-requested("undo"); } }
-            MenuItem { title: "Wiederholen"; activated => { root.action-requested("redo"); } }
+            MenuItem { title: "Rückgängig"; enabled: root.dirty || root.can-undo; activated => { root.action-requested("undo"); } }
+            MenuItem { title: "Wiederholen"; enabled: !root.dirty && root.can-redo; activated => { root.action-requested("redo"); } }
         }
         Menu {
             title: "Ansicht";
-            MenuItem { title: "Datei-Browser"; shortcut: @keys(Control + B); activated => { root.action-requested("file-browser"); } }
-            MenuItem { title: "Filterleiste"; shortcut: @keys(Control + Shift + F); activated => { root.action-requested("filter"); } }
+            MenuItem { title: "Dateiliste"; shortcut: @keys(Control + B); checkable: true; checked <=> root.show-files; }
+            MenuItem {
+                title: "Filterleiste";
+                shortcut: @keys(Control + Shift + F);
+                checkable: true;
+                checked <=> root.show-filter;
+                activated => { root.clear-hidden-filter(); }
+            }
         }
         Menu {
             title: "Aktionen";
             MenuItem { title: "Lookup"; shortcut: @keys(Control + L); activated => { root.action-requested("lookup"); } }
-            MenuItem { title: "Clustern"; shortcut: @keys(Control + U); activated => { root.action-requested("cluster"); } }
-            MenuItem { title: "Aktualisieren"; shortcut: @keys(Control + R); activated => { root.action-requested("refresh"); } }
-            MenuItem { title: "Tags aus Dateinamen"; shortcut: @keys(Control + Shift + T); activated => { root.action-requested("tags-from-filename"); } }
+            MenuItem { title: "Clustern (noch offen)"; enabled: false; }
+            MenuItem { title: "Aktualisieren (noch offen)"; enabled: false; }
+            MenuItem { title: "Tags aus Dateinamen (noch offen)"; enabled: false; }
             MenuItem { title: "Dateinamen-Vorschau"; activated => { root.action-requested("rename-preview"); } }
         }
         Menu {
@@ -161,7 +183,8 @@ export component MainWindow inherits Window {
         }
         Menu {
             title: "Quellen";
-            MenuItem { title: "MusicBrainz / Discogs Lookup"; activated => { root.action-requested("lookup-sources"); } }
+            MenuItem { title: "Offline-Lookup-Vorschau"; activated => { root.action-requested("lookup-sources"); } }
+            MenuItem { title: "Online-Suche (noch offen)"; enabled: false; }
         }
         Menu {
             title: "Werkzeuge";
@@ -178,157 +201,130 @@ export component MainWindow inherits Window {
 
         // Native-editor style title and menu area.
         Rectangle {
-            height: 38px;
-            background: #e2e6ea;
+            height: 48px;
+            background: Palette.alternate-background;
+            accessible-role: window-title-bar;
+            accessible-label: root.title;
             WindowMoveArea {
                 HorizontalBox {
                     padding: 8px;
                     spacing: 8px;
                     Text {
                         text: "✓";
-                        color: #1976b9;
+                        color: Palette.foreground;
                         font-size: 20px;
                         vertical-alignment: center;
                     }
                     Text {
                         text: "Mp3tag";
-                        color: #1d2732;
+                        color: Palette.foreground;
                         font-size: 18px;
                         font-weight: 600;
                         vertical-alignment: center;
                     }
                     Rectangle { horizontal-stretch: 1; }
-                    TouchArea {
-                        width: 32px;
+                    Button {
+                        text: "–";
+                        accessible-label: "Fenster minimieren";
                         clicked => { root.minimized = true; }
-                        Text { text: "—"; color: #69737d; font-size: 16px; horizontal-alignment: center; }
                     }
-                    TouchArea {
-                        width: 32px;
+                    Button {
+                        text: root.maximized ? "❐" : "□";
+                        accessible-label: root.maximized ? "Fenster wiederherstellen" : "Fenster maximieren";
                         clicked => { root.maximized = !root.maximized; }
-                        Text { text: "□"; color: #69737d; font-size: 16px; horizontal-alignment: center; }
                     }
-                    TouchArea {
-                        width: 32px;
+                    Button {
+                        text: "×";
+                        accessible-label: "Fenster schließen";
                         clicked => { root.close(); }
-                        Text { text: "×"; color: #39434f; font-size: 20px; horizontal-alignment: center; }
                     }
-                }
-            }
-        }
-
-        Rectangle {
-            height: 42px;
-            background: #f6f7f8;
-            HorizontalBox {
-                padding: 5px;
-                spacing: 6px;
-                Button { text: "Öffnen"; primary: true; enabled: true; accessible-label: "Dateien öffnen"; clicked => { root.browse-requested(); } }
-                Button { text: "Ordner"; enabled: true; accessible-label: "Ordner öffnen"; clicked => { root.folder-requested(); } }
-                Button { text: "Speichern"; enabled: root.has-file && root.dirty; accessible-label: "Änderungen speichern"; clicked => {
-                    root.save-requested(root.file-path, root.title-value, root.artist-value, root.album-value);
-                } }
-                Button { text: "Alle speichern"; enabled: root.selection-count > 0; clicked => { root.action-requested("save-all"); } }
-                Rectangle { width: 1px; background: #cbd2da; }
-                Button { text: "↶"; enabled: true; accessible-label: "Rückgängig"; clicked => { root.action-requested("undo"); } }
-                Button { text: "↷"; enabled: true; accessible-label: "Wiederholen"; clicked => { root.action-requested("redo"); } }
-                Button { text: "Tag"; enabled: false; accessible-label: "Tag bearbeiten"; }
-                Button { text: "Cover"; enabled: false; accessible-label: "Cover bearbeiten"; }
-                Rectangle { horizontal-stretch: 1; }
-                load_button := Button {
-                    text: "Laden";
-                    primary: true;
-                    enabled: true;
-                    accessible-label: "Datei laden";
-                    clicked => { root.load-requested(root.file-path); }
                 }
             }
         }
 
         HorizontalBox {
+            padding: 0px;
             vertical-stretch: 1;
-            spacing: 0px;
+            spacing: 8px;
 
-            // Same left-hand metadata area as the reference application.
-            Panel {
-                width: 350px;
+            if root.show-editor: Panel {
+                width: 260px;
+                ScrollView {
                 VerticalBox {
                     padding: 12px;
                     spacing: 6px;
 
                     FieldLabel { text: "Titel:"; }
-                    title_input := LightLineEdit { enabled: root.has-file; text <=> root.title-value; field-label: "Titel"; edited => { root.dirty = true; } }
+                    title_input := EditorField { enabled: root.has-file; text <=> root.title-value; field-label: "Titel"; edited => { root.dirty = true; } }
                     FieldLabel { text: "Künstler:"; }
-                    artist_input := LightLineEdit { enabled: root.has-file; text <=> root.artist-value; field-label: "Künstler"; edited => { root.dirty = true; } }
+                    artist_input := EditorField { enabled: root.has-file; text <=> root.artist-value; field-label: "Künstler"; edited => { root.dirty = true; } }
                     FieldLabel { text: "Album:"; }
-                    album_input := LightLineEdit { enabled: root.has-file; text <=> root.album-value; field-label: "Album"; edited => { root.dirty = true; } }
+                    album_input := EditorField { enabled: root.has-file; text <=> root.album-value; field-label: "Album"; edited => { root.dirty = true; } }
 
                     HorizontalBox {
-                        spacing: 10px;
+                        padding: 0px;
+                        spacing: 6px;
                         VerticalBox {
+                            padding: 0px;
                             horizontal-stretch: 1;
                             spacing: 4px;
                             FieldLabel { text: "Jahr:"; }
-                            LightLineEdit { enabled: root.has-file; text <=> root.year-value; field-label: "Jahr"; edited => { root.dirty = true; } }
+                            EditorField { enabled: root.has-file; text <=> root.year-value; field-label: "Jahr"; edited => { root.dirty = true; } }
                         }
                         VerticalBox {
+                            padding: 0px;
                             horizontal-stretch: 1;
                             spacing: 4px;
                             FieldLabel { text: "Track:"; }
-                            LightLineEdit { enabled: root.has-file; text <=> root.track-value; field-label: "Track"; edited => { root.dirty = true; } }
+                            EditorField { enabled: root.has-file; text <=> root.track-value; field-label: "Track"; edited => { root.dirty = true; } }
                         }
                         VerticalBox {
+                            padding: 0px;
                             horizontal-stretch: 1;
                             spacing: 4px;
                             FieldLabel { text: "Genre:"; }
-                            LightLineEdit { enabled: root.has-file; text <=> root.genre-value; field-label: "Genre"; edited => { root.dirty = true; } }
+                            EditorField { enabled: root.has-file; text <=> root.genre-value; field-label: "Genre"; edited => { root.dirty = true; } }
                         }
                     }
 
                     FieldLabel { text: "Kommentar:"; }
-                    LightLineEdit { enabled: root.has-file; text <=> root.comment-value; field-label: "Kommentar"; edited => { root.dirty = true; } }
+                    EditorField { enabled: root.has-file; text <=> root.comment-value; field-label: "Kommentar"; edited => { root.dirty = true; } }
                     FieldLabel { text: "Album Artist:"; }
-                    LightLineEdit { enabled: root.has-file; text <=> root.album-artist-value; field-label: "Album Artist"; edited => { root.dirty = true; } }
+                    EditorField { enabled: root.has-file; text <=> root.album-artist-value; field-label: "Album Artist"; edited => { root.dirty = true; } }
                     FieldLabel { text: "Komponist:"; }
-                    LightLineEdit { enabled: root.has-file; text <=> root.composer-value; field-label: "Komponist"; edited => { root.dirty = true; } }
+                    EditorField { enabled: root.has-file; text <=> root.composer-value; field-label: "Komponist"; edited => { root.dirty = true; } }
                     FieldLabel { text: "Discnummer:"; }
-                    LightLineEdit { enabled: root.has-file; text <=> root.disc-value; field-label: "Discnummer"; edited => { root.dirty = true; } }
+                    EditorField { enabled: root.has-file; text <=> root.disc-value; field-label: "Discnummer"; edited => { root.dirty = true; } }
 
-                    Image {
+                    if root.show-cover: Image {
                         source: root.cover-image;
                         image-fit: contain;
-                        vertical-stretch: 1;
+                        height: 168px;
                         accessible-label: "Cover-Art";
                     }
-                    HorizontalBox {
-                        spacing: 6px;
-                        Button {
-                            text: "Cover hinzufügen";
-                            enabled: root.has-file;
-                            clicked => { root.cover-import-requested(); }
-                        }
-                        Button {
-                            text: "Entfernen";
-                            enabled: root.has-file;
-                            clicked => { root.cover-remove-requested(); }
-                        }
-                    }
+                }
                 }
             }
 
-            Panel {
+            if root.show-files: Panel {
                 horizontal-stretch: 1;
-                background: #ffffff;
+                background: Palette.background;
+                ScrollView {
+                    content-width: max(950px, self.visible-width);
+                    content-height: self.visible-height;
                 VerticalBox {
+                    width: parent.width;
+                    height: parent.height;
                     padding: 0px;
                     spacing: 0px;
 
                     Rectangle {
-                        height: 34px;
-                        background: #e5e9ed;
+                        height: 44px;
+                        background: Palette.alternate-background;
                         HorizontalBox {
                             padding: 6px;
                             spacing: 0px;
+                            Rectangle { width: 28px; }
                             Button { text: "Dateiname"; width: 190px; clicked => { root.sort-requested("filename"); } }
                             Button { text: "Pfad"; width: 180px; clicked => { root.sort-requested("path"); } }
                             Button { text: "Tag"; width: 55px; clicked => { root.sort-requested("format"); } }
@@ -341,9 +337,11 @@ export component MainWindow inherits Window {
 
                     ListView {
                         vertical-stretch: 1;
-                        for row[index] in root.files: Rectangle {
+                        for row[index] in root.files: row-item := Rectangle {
                             height: 34px;
-                            background: index == root.selected-index ? #cce8f8 : #ffffff;
+                            property <bool> active: index == root.selected-index;
+                            property <brush> row-foreground: active ? Palette.selection-foreground : Palette.foreground;
+                            background: active ? Palette.selection-background : Palette.background;
                             TouchArea {
                                 clicked => { root.file-selected(index); }
                             }
@@ -351,90 +349,131 @@ export component MainWindow inherits Window {
                                 padding: 6px;
                                 spacing: 0px;
                                 CheckBox {
+                                    width: 28px;
                                     checked: row.selected;
                                     accessible-label: "Datei auswählen";
                                     toggled => { root.selection-changed(index, self.checked); }
                                 }
-                                Text { text: row.filename; width: 190px; color: #28323c; overflow: elide; }
-                                Text { text: row.path; width: 180px; color: #4a5560; overflow: elide; }
-                                Text { text: row.format; width: 55px; color: #28323c; }
-                                Text { text: row.title; width: 160px; color: #28323c; overflow: elide; }
-                            Text { text: row.artist; width: 130px; color: #28323c; overflow: elide; }
-                            Text { text: row.album; horizontal-stretch: 1; color: #28323c; overflow: elide; }
-                            Text {
-                                text: row.error-text == "" ? row.state : row.error-text;
-                                width: 150px;
-                                color: row.error-text == "" ? #596574 : #b42318;
-                                overflow: elide;
+                                Text { text: row.filename; width: 190px; color: row-item.row-foreground; overflow: elide; }
+                                Text { text: row.path; width: 180px; color: row-item.row-foreground; overflow: elide; }
+                                Text { text: row.format; width: 55px; color: row-item.row-foreground; }
+                                Text { text: row.title; width: 160px; color: row-item.row-foreground; overflow: elide; }
+                                Text { text: row.artist; width: 130px; color: row-item.row-foreground; overflow: elide; }
+                                Text { text: row.album; horizontal-stretch: 1; color: row-item.row-foreground; overflow: elide; }
+                                Text {
+                                    text: row.error-text == "" ? row.state : "Fehler: " + row.error-text;
+                                    width: 150px;
+                                    color: row-item.row-foreground;
+                                    overflow: elide;
+                                }
                             }
+                        }
+                    }
+                }
+                }
+            }
+
+            if !root.show-files: Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            Panel {
+                width: 224px;
+                accessible-role: complementary;
+                accessible-label: "Aktionsleiste";
+                ScrollView {
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 14px;
+
+                        ActionSection {
+                            heading: "Datei";
+                            Button { text: "Dateien öffnen"; primary: true; clicked => { root.browse-requested(); } }
+                            Button { text: "Ordner öffnen"; clicked => { root.folder-requested(); } }
+                            EditorField {
+                                text <=> root.file-path;
+                                field-label: "Dateipfad";
+                                placeholder-text: "Pfad zu einer MP3-Datei";
+                                accepted => { root.load-requested(root.file-path); }
                             }
+                            Button { text: "Pfad laden"; accessible-label: "Datei laden"; clicked => { root.load-requested(root.file-path); } }
+                            Button { text: "Auswahl speichern"; enabled: root.can-save-selected || (root.dirty && root.active-selected); clicked => { root.save-editor(); } }
+                            Button { text: "Alle speichern"; enabled: root.dirty || root.can-save-all; clicked => { root.action-requested("save-all"); } }
+                        }
+
+                        ActionSection {
+                            heading: "Bearbeiten";
+                            Button { text: "Rückgängig"; enabled: root.dirty || root.can-undo; clicked => { root.action-requested("undo"); } }
+                            Button { text: "Wiederholen"; enabled: !root.dirty && root.can-redo; clicked => { root.action-requested("redo"); } }
+                            FieldLabel { text: root.selection-count + " ausgewählt"; }
+                            EditorField {
+                                text <=> root.batch-title-value;
+                                field-label: "Titel für ausgewählte Dateien";
+                                placeholder-text: "Titel für Auswahl";
+                            }
+                            Button { text: "Titel anwenden"; enabled: root.selection-count > 0; clicked => { root.batch-title-requested(root.batch-title-value); } }
+                            Button { text: "Dateinamen-Vorschau"; enabled: root.has-file; clicked => { root.action-requested("rename-preview"); } }
+                        }
+
+                        ActionSection {
+                            heading: "Tags und Cover";
+                            Button { text: "Dateiinformationen"; enabled: root.has-file; clicked => { root.action-requested("info"); } }
+                            Button { text: "Cover hinzufügen"; enabled: root.has-file; clicked => { root.cover-import-requested(); } }
+                            Button { text: "Cover entfernen"; enabled: root.has-cover; clicked => { root.cover-remove-requested(); } }
+                            Button { text: "Offline-Lookup-Vorschau"; enabled: root.has-file; clicked => { root.action-requested("lookup"); } }
+                        }
+
+                        ActionSection {
+                            heading: "Ansicht";
+                            CheckBox { text: "Dateiliste"; checked <=> root.show-files; }
+                            CheckBox { text: "Metadaten"; checked <=> root.show-editor; }
+                            CheckBox { text: "Cover"; checked <=> root.show-cover; enabled: root.show-editor; }
+                            CheckBox { text: "Filterleiste"; checked <=> root.show-filter; toggled => { root.clear-hidden-filter(); } }
+                            if root.show-filter: EditorField {
+                                text <=> root.filter-value;
+                                field-label: "Dateiliste filtern";
+                                placeholder-text: "Dateien filtern";
+                                edited => { root.filter-changed(root.filter-value); }
+                            }
+                        }
+
+                        ActionSection {
+                            heading: "Programm";
+                            Button { text: "Einstellungen"; clicked => { root.action-requested("settings"); } }
+                            Button { text: "Über Mp3tag"; clicked => { root.action-requested("help"); } }
+                            Button { text: "Beenden"; clicked => { root.close(); } }
                         }
                     }
                 }
             }
         }
 
-        HorizontalBox {
-            height: 40px;
-            padding: 5px;
-            spacing: 8px;
-            Text {
-                text: root.selection-count + " ausgewählt";
-                vertical-alignment: center;
-                color: #39434f;
-            }
-            Text { text: "Titel für Auswahl:"; vertical-alignment: center; color: #39434f; }
-            LightLineEdit {
-                text <=> root.batch-title-value;
-                field-label: "Titel für ausgewählte Dateien";
-                horizontal-stretch: 1;
-            }
-            Button {
-                text: "Auf Auswahl anwenden";
-                enabled: root.selection-count > 0;
-                clicked => { root.batch-title-requested(root.batch-title-value); }
-            }
-        }
-
-        HorizontalBox {
-            height: 48px;
-            padding: 6px;
-            spacing: 8px;
-            Text { text: "Verzeichnis:"; vertical-alignment: center; color: #39434f; }
-            LightLineEdit {
-                text <=> root.file-path;
-                field-label: "Verzeichnis";
-                horizontal-stretch: 1;
-            }
-            Button { text: "…"; accessible-label: "Verzeichnis auswählen"; }
-            Text { text: "Filter:"; vertical-alignment: center; color: #39434f; }
-            LightLineEdit {
-                text <=> root.filter-value;
-                field-label: "Dateiliste filtern";
-                width: 260px;
-                edited => { root.filter-changed(root.filter-value); }
-            }
-        }
-
         Rectangle {
             height: 28px;
-            background: #e1e5e9;
+            background: Palette.alternate-background;
             HorizontalBox {
                 padding: 5px;
-                Text { text: root.status-text; horizontal-stretch: 1; color: #39434f; }
-                Text { text: root.file-count-text; color: #39434f; }
+                Text { text: root.status-text; horizontal-stretch: 1; color: Palette.foreground; overflow: elide; }
+                Text { text: root.file-count-text; color: Palette.foreground; }
             }
         }
 
+    }
+
+    function clear-hidden-filter() {
+        if (!root.show-filter) {
+            root.filter-value = "";
+            root.filter-changed("");
+        }
     }
 
     if root.settings-visible: Rectangle {
         x: (parent.width - self.width) / 2;
         y: 80px;
         width: 440px;
-        height: 270px;
-        background: #ffffff;
-        border-color: #9aa8b7;
+        height: 310px;
+        background: Palette.background;
+        border-color: Palette.border;
         border-width: 1px;
         border-radius: 6px;
 
@@ -443,9 +482,15 @@ export component MainWindow inherits Window {
             spacing: 12px;
             Text {
                 text: "Einstellungen";
-                color: #1d2732;
+                color: Palette.foreground;
                 font-size: 18px;
                 font-weight: 600;
+            }
+            FieldLabel { text: "Darstellung"; }
+            ComboBox {
+                accessible-label: "Darstellung";
+                model: ["System", "Hell", "Dunkel"];
+                current-index <=> root.settings-theme-index;
             }
             CheckBox {
                 text: "Ordner rekursiv scannen";
@@ -465,11 +510,13 @@ export component MainWindow inherits Window {
                 }
                 Button {
                     text: "Speichern";
+                    accessible-label: "Darstellung speichern";
                     primary: true;
                     clicked => {
                         root.settings-saved(
                             root.settings-recursive,
-                            root.settings-show-hidden
+                            root.settings-show-hidden,
+                            root.settings-theme-index
                         );
                         root.settings-visible = false;
                     }
@@ -483,8 +530,8 @@ export component MainWindow inherits Window {
         y: 120px;
         width: 520px;
         height: 240px;
-        background: #ffffff;
-        border-color: #9aa8b7;
+        background: Palette.background;
+        border-color: Palette.border;
         border-width: 1px;
         border-radius: 6px;
 
@@ -493,18 +540,18 @@ export component MainWindow inherits Window {
             spacing: 10px;
             Text {
                 text: "Dateinamen-Vorschau";
-                color: #1d2732;
+                color: Palette.foreground;
                 font-size: 18px;
                 font-weight: 600;
             }
-            Text { text: "Muster (%title%, %artist%, %album%, %track%)"; color: #39434f; }
-            LightLineEdit {
+            FieldLabel { text: "Muster (%title%, %artist%, %album%, %track%)"; }
+            EditorField {
                 text <=> root.rename-pattern;
                 field-label: "Dateinamensmuster";
             }
             Text {
                 text: root.rename-preview-text;
-                color: #39434f;
+                color: Palette.foreground;
                 overflow: elide;
             }
             HorizontalBox {
@@ -528,8 +575,8 @@ export component MainWindow inherits Window {
         y: 120px;
         width: 560px;
         height: 300px;
-        background: #ffffff;
-        border-color: #9aa8b7;
+        background: Palette.background;
+        border-color: Palette.border;
         border-width: 1px;
         border-radius: 6px;
 
@@ -538,18 +585,18 @@ export component MainWindow inherits Window {
             spacing: 10px;
             Text {
                 text: "Lookup-Vorschau";
-                color: #1d2732;
+                color: Palette.foreground;
                 font-size: 18px;
                 font-weight: 600;
             }
-            Text { text: "Provider-unabhängige Vorschau"; color: #596574; }
-            LightLineEdit {
+            FieldLabel { text: "Offline-Demo · keine Online-Suche"; }
+            EditorField {
                 text <=> root.lookup-query;
                 field-label: "Lookup-Suchtext";
             }
             Text {
                 text: root.lookup-result;
-                color: #39434f;
+                color: Palette.foreground;
                 wrap: word-wrap;
                 vertical-stretch: 1;
             }

@@ -16,6 +16,8 @@ MP3Tag Editor by MP3Tag Software edits metadata, cover artwork, and filenames ac
 
 ![Rust/Slint metadata editor](docs/rust-screenshots/editor.png)
 
+[Rust/Slint quick start and dark theme](rust/README.md)
+
 ### Editing Vocabulary
 
 mp3tag editor, mp3tag software, mp3tag metadata editor, mp3tag cover art editor, mp3tag automatic tagging, mp3tag id3v2 4, audio-metadata, metadata-editor, tag-editor, id3-tags, mp3-tags, album-art, batch-editing, music-library
