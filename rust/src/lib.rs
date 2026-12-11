@@ -4,6 +4,7 @@
 //! in a later milestone, while format adapters remain independently testable.
 
 pub mod app;
+pub mod library;
 pub mod metadata;
 pub mod model;
 
