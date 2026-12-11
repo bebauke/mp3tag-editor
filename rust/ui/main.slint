@@ -1,4 +1,11 @@
-import { Button, GroupBox, HorizontalBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
+import { Button, HorizontalBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
+
+component Card inherits Rectangle {
+    background: #ffffff;
+    border-color: #d8dee8;
+    border-width: 1px;
+    border-radius: 8px;
+}
 
 export component MainWindow inherits Window {
     title: "MP3Tag Editor";
@@ -6,6 +13,8 @@ export component MainWindow inherits Window {
     height: 640px;
 
     in-out property <string> file-path;
+    in-out property <string> current-file-name: "Keine Datei ausgewählt";
+    in-out property <string> format-label: "—";
     in-out property <string> title-value;
     in-out property <string> artist-value;
     in-out property <string> album-value;
@@ -16,73 +25,175 @@ export component MainWindow inherits Window {
     callback load-requested(string);
     callback save-requested(string, string, string, string);
 
-    VerticalBox {
-        padding: 16px;
-        spacing: 12px;
+    Rectangle {
+        background: #f4f6f9;
 
-        HorizontalBox {
-            spacing: 8px;
-            LineEdit {
-                placeholder-text: "Pfad zu einer MP3-Datei";
-                text <=> root.file-path;
-                horizontal-stretch: 1;
-            }
-            Button {
-                text: "Laden";
-                clicked => {
-                    root.load-requested(root.file-path);
-                }
-            }
-        }
+        VerticalBox {
+            padding: 20px;
+            spacing: 14px;
 
-        GroupBox {
-            title: "Metadaten";
-            enabled: root.has-file;
+            HorizontalBox {
+                height: 44px;
+                spacing: 12px;
 
-            ScrollView {
                 VerticalBox {
-                    padding: 12px;
-                    spacing: 8px;
-
-                    Text { text: "Titel"; }
-                    LineEdit {
-                        text <=> root.title-value;
-                        edited => { root.dirty = true; }
+                    width: 220px;
+                    spacing: 2px;
+                    Text {
+                        text: "MP3Tag Editor";
+                        color: #172033;
+                        font-size: 20px;
+                        font-weight: 600;
                     }
-
-                    Text { text: "Künstler"; }
-                    LineEdit {
-                        text <=> root.artist-value;
-                        edited => { root.dirty = true; }
+                    Text {
+                        text: "Metadaten sauber bearbeiten";
+                        color: #6b7482;
+                        font-size: 11px;
                     }
+                }
 
-                    Text { text: "Album"; }
-                    LineEdit {
-                        text <=> root.album-value;
-                        edited => { root.dirty = true; }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+
+            Card {
+                height: 58px;
+                VerticalBox {
+                    padding: 10px;
+                    spacing: 4px;
+                    Text {
+                        text: "DATEIPFAD";
+                        color: #7a8492;
+                        font-size: 10px;
+                        font-weight: 600;
+                    }
+                    HorizontalBox {
+                        spacing: 8px;
+                        path_input := LineEdit {
+                            placeholder-text: "Pfad zu einer MP3-Datei eingeben …";
+                            text <=> root.file-path;
+                            accessible-label: "Dateipfad";
+                            horizontal-stretch: 1;
+                        }
+                        load_button := Button {
+                            text: "Laden";
+                            accessible-label: "Datei laden";
+                            clicked => {
+                                root.load-requested(root.file-path);
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        HorizontalBox {
-            spacing: 8px;
-            Button {
-                text: "Speichern";
-                enabled: root.has-file && root.dirty;
-                clicked => {
-                    root.save-requested(
-                        root.file-path,
-                        root.title-value,
-                        root.artist-value,
-                        root.album-value
-                    );
+            Card {
+                vertical-stretch: 1;
+                VerticalBox {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    HorizontalBox {
+                        height: 28px;
+                        Text {
+                            text: "METADATEN";
+                            color: #7a8492;
+                            font-size: 10px;
+                            font-weight: 600;
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: root.dirty ? "UNGESPEICHERT" : "AKTUELL";
+                            color: root.dirty ? #b56b00 : #27824a;
+                            font-size: 10px;
+                            font-weight: 600;
+                        }
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalBox {
+                            spacing: 14px;
+
+                            VerticalBox {
+                                spacing: 5px;
+                                Text {
+                                    text: "Titel";
+                                    color: #4b5563;
+                                    font-size: 12px;
+                                }
+                                title_input := LineEdit {
+                                    enabled: root.has-file;
+                                    text <=> root.title-value;
+                                    accessible-label: "Titel";
+                                    edited => { root.dirty = true; }
+                                }
+                            }
+
+                            VerticalBox {
+                                spacing: 5px;
+                                Text {
+                                    text: "Künstler";
+                                    color: #4b5563;
+                                    font-size: 12px;
+                                }
+                                artist_input := LineEdit {
+                                    enabled: root.has-file;
+                                    text <=> root.artist-value;
+                                    accessible-label: "Künstler";
+                                    edited => { root.dirty = true; }
+                                }
+                            }
+
+                            VerticalBox {
+                                spacing: 5px;
+                                Text {
+                                    text: "Album";
+                                    color: #4b5563;
+                                    font-size: 12px;
+                                }
+                                album_input := LineEdit {
+                                    enabled: root.has-file;
+                                    text <=> root.album-value;
+                                    accessible-label: "Album";
+                                    edited => { root.dirty = true; }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            Text {
-                text: root.status-text;
-                horizontal-stretch: 1;
-                vertical-alignment: center;
+
+            HorizontalBox {
+                height: 38px;
+                spacing: 10px;
+                Text {
+                    text: root.current-file-name + " · " + root.format-label;
+                    color: #6b7482;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.status-text;
+                    color: #4b5563;
+                    vertical-alignment: center;
+                }
+                save_button := Button {
+                    text: "Speichern";
+                    accessible-label: "Änderungen speichern";
+                    enabled: root.has-file && root.dirty;
+                    clicked => {
+                        root.save-requested(
+                            root.file-path,
+                            root.title-value,
+                            root.artist-value,
+                            root.album-value
+                        );
+                    }
+                }
             }
         }
     }
