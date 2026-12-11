@@ -5,6 +5,7 @@ use std::rc::Rc;
 use mp3tag_core::actions::ActionRegistry;
 use mp3tag_core::library::{LibraryFile, LibraryState, MetadataField};
 use mp3tag_core::model::NumberPair;
+use mp3tag_core::settings::Settings;
 use mp3tag_core::ui::{FileRow, MainWindow};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -14,10 +15,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .validate()
         .expect("built-in action registry must be valid");
     let state = Rc::new(RefCell::new(LibraryState::default()));
+    let settings = Rc::new(RefCell::new(Settings::default()));
     set_rows(&ui, &state.borrow());
     clear_editor(&ui);
 
     {
+        let settings = Rc::clone(&settings);
         let weak_ui = ui.as_weak();
         ui.on_action_requested(move |action| {
             let Some(ui) = weak_ui.upgrade() else {
@@ -41,7 +44,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_status_text(format!("Aktion: {action}").into());
                 }
                 "settings" => {
-                    ui.set_status_text("Settings-Service ist vorbereitet".into());
+                    let current = settings.borrow();
+                    ui.set_settings_recursive(current.recursive_scan);
+                    ui.set_settings_show_hidden(current.show_hidden_files);
+                    ui.set_settings_visible(true);
                 }
                 "help" => {
                     ui.set_status_text("Mp3tag Rust/Slint".into());
@@ -50,6 +56,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_status_text(format!("Aktion: {other}").into());
                 }
             }
+        });
+    }
+
+    {
+        let settings = Rc::clone(&settings);
+        let weak_ui = ui.as_weak();
+        ui.on_settings_saved(move |recursive, show_hidden| {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            let mut current = settings.borrow_mut();
+            current.recursive_scan = recursive;
+            current.show_hidden_files = show_hidden;
+            ui.set_status_text("Einstellungen gespeichert".into());
         });
     }
 
