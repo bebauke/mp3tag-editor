@@ -1,18 +1,17 @@
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use mp3tag_core::app::{EditorState, ExtendedFields};
+use mp3tag_core::library::{LibraryFile, LibraryState, MetadataField};
 use mp3tag_core::model::NumberPair;
 use mp3tag_core::ui::{FileRow, MainWindow};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = MainWindow::new()?;
-    ui.set_files(ModelRc::from(Rc::new(
-        VecModel::from(Vec::<FileRow>::new()),
-    )));
-    let state: Rc<RefCell<Option<EditorState>>> = Rc::new(RefCell::new(None));
+    let state = Rc::new(RefCell::new(LibraryState::default()));
+    set_rows(&ui, &state.borrow());
+    clear_editor(&ui);
 
     {
         let weak_ui = ui.as_weak();
@@ -42,130 +41,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.set_status_text("Bitte zuerst einen Dateipfad eingeben".into());
                 return;
             }
-            match EditorState::load(Path::new(path.as_str())) {
-                Ok(loaded) => {
-                    ui.set_file_path(path);
-                    ui.set_current_file_name(
-                        loaded
-                            .path
-                            .file_name()
-                            .map(|name| name.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| "Unbenannte Datei".to_owned())
-                            .into(),
-                    );
-                    ui.set_format_label(
-                        loaded
-                            .path
-                            .extension()
-                            .map(|extension| extension.to_string_lossy().to_uppercase())
-                            .unwrap_or_else(|| "UNBEKANNT".to_owned())
-                            .into(),
-                    );
-                    ui.set_files(ModelRc::from(Rc::new(VecModel::from(vec![FileRow {
-                        filename: loaded
-                            .path
-                            .file_name()
-                            .map(|name| name.to_string_lossy().into_owned())
-                            .unwrap_or_default()
-                            .into(),
-                        path: loaded
-                            .path
-                            .parent()
-                            .map(|parent| parent.to_string_lossy().into_owned())
-                            .unwrap_or_default()
-                            .into(),
-                        format: loaded
-                            .path
-                            .extension()
-                            .map(|extension| extension.to_string_lossy().to_uppercase())
-                            .unwrap_or_default()
-                            .into(),
-                        title: loaded.metadata.title.clone().unwrap_or_default().into(),
-                        artist: loaded
-                            .metadata
-                            .artists
-                            .first()
-                            .cloned()
-                            .unwrap_or_default()
-                            .into(),
-                        album: loaded.metadata.album.clone().unwrap_or_default().into(),
-                        track: loaded
-                            .metadata
-                            .track
-                            .as_ref()
-                            .map(|track| track.number.to_string())
-                            .unwrap_or_default()
-                            .into(),
-                        year: loaded.metadata.year.clone().unwrap_or_default().into(),
-                        genre: loaded
-                            .metadata
-                            .genre
-                            .first()
-                            .cloned()
-                            .unwrap_or_default()
-                            .into(),
-                        length: "".into(),
-                        bitrate: "".into(),
-                    }]))));
-                    ui.set_selected_index(0);
-                    ui.set_file_count_text("1 Datei".into());
-                    ui.set_title_value(loaded.metadata.title.clone().unwrap_or_default().into());
-                    ui.set_artist_value(
-                        loaded
-                            .metadata
-                            .artists
-                            .first()
-                            .cloned()
-                            .unwrap_or_default()
-                            .into(),
-                    );
-                    ui.set_album_value(loaded.metadata.album.clone().unwrap_or_default().into());
-                    ui.set_album_artist_value(
-                        loaded
-                            .metadata
-                            .album_artist
-                            .clone()
-                            .unwrap_or_default()
-                            .into(),
-                    );
-                    ui.set_composer_value(
-                        loaded.metadata.composer.clone().unwrap_or_default().into(),
-                    );
-                    ui.set_genre_value(loaded.metadata.genre.join("; ").into());
-                    ui.set_year_value(loaded.metadata.year.clone().unwrap_or_default().into());
-                    ui.set_track_value(format_pair(loaded.metadata.track.as_ref()).into());
-                    ui.set_disc_value(format_pair(loaded.metadata.disc.as_ref()).into());
-                    ui.set_comment_value(
-                        loaded.metadata.comment.clone().unwrap_or_default().into(),
-                    );
-                    ui.set_has_file(true);
-                    ui.set_dirty(false);
-                    ui.set_status_text("Datei geladen".into());
-                    *state.borrow_mut() = Some(loaded);
+
+            let mut session = state.borrow_mut();
+            let report = session.open_files([PathBuf::from(path.as_str())]);
+            if let Some(id) = report.added.last().copied() {
+                session.active_file = Some(id);
+                set_rows(&ui, &session);
+                if let Some(file) = session.files.get(&id) {
+                    populate_editor(&ui, file);
                 }
-                Err(error) => {
-                    *state.borrow_mut() = None;
-                    ui.set_files(ModelRc::from(Rc::new(
-                        VecModel::from(Vec::<FileRow>::new()),
-                    )));
-                    ui.set_selected_index(-1);
-                    ui.set_file_count_text("0 Dateien".into());
-                    ui.set_has_file(false);
-                    ui.set_dirty(false);
-                    ui.set_current_file_name("Keine Datei ausgewählt".into());
-                    ui.set_format_label("—".into());
-                    ui.set_title_value("".into());
-                    ui.set_artist_value("".into());
-                    ui.set_album_value("".into());
-                    ui.set_album_artist_value("".into());
-                    ui.set_composer_value("".into());
-                    ui.set_genre_value("".into());
-                    ui.set_year_value("".into());
-                    ui.set_track_value("".into());
-                    ui.set_disc_value("".into());
-                    ui.set_comment_value("".into());
-                    ui.set_status_text(format!("Laden fehlgeschlagen: {error}").into());
-                }
+                ui.set_status_text("Datei geladen".into());
+            } else {
+                let message = report
+                    .failed
+                    .first()
+                    .map(|failure| failure.message.clone())
+                    .unwrap_or_else(|| "Datei wurde bereits geladen".to_owned());
+                ui.set_status_text(format!("Laden fehlgeschlagen: {message}").into());
+            }
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak_ui = ui.as_weak();
+        ui.on_file_selected(move |index| {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            let mut session = state.borrow_mut();
+            let ids = session.visible_ids();
+            let Some(id) = ids.get(index as usize).copied() else {
+                return;
+            };
+            session.clear_selection();
+            let _ = session.select(id, true);
+            set_rows(&ui, &session);
+            if let Some(file) = session.files.get(&id) {
+                populate_editor(&ui, file);
             }
         });
     }
@@ -177,33 +90,48 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak_ui.upgrade() else {
                 return;
             };
-            let mut state_ref = state.borrow_mut();
-            let Some(current) = state_ref.as_mut() else {
+            let mut session = state.borrow_mut();
+            let Some(active) = session.active_file else {
                 ui.set_status_text("Keine Datei geladen".into());
                 return;
             };
-            if current.path != Path::new(path.as_str()) {
+            if session.files.get(&active).map(|file| file.path.as_path())
+                != Some(Path::new(path.as_str()))
+            {
                 ui.set_status_text("Der Dateipfad wurde geändert; bitte erneut laden".into());
                 return;
             }
-            current.set_common_fields(title.to_string(), artist.to_string(), album.to_string());
-            current.set_extended_fields(ExtendedFields {
-                album_artist: ui.get_album_artist_value().to_string(),
-                composer: ui.get_composer_value().to_string(),
-                genre: ui.get_genre_value().to_string(),
-                year: ui.get_year_value().to_string(),
-                track: ui.get_track_value().to_string(),
-                disc: ui.get_disc_value().to_string(),
-                comment: ui.get_comment_value().to_string(),
-            });
-            match current.save() {
-                Ok(_) => {
-                    ui.set_dirty(false);
-                    ui.set_status_text("Gespeichert".into());
-                }
-                Err(error) => {
-                    ui.set_status_text(format!("Speichern fehlgeschlagen: {error}").into());
-                }
+
+            session.clear_selection();
+            let _ = session.select(active, true);
+            let edits = [
+                (MetadataField::Title, title.to_string()),
+                (MetadataField::Artist, artist.to_string()),
+                (MetadataField::Album, album.to_string()),
+                (
+                    MetadataField::AlbumArtist,
+                    ui.get_album_artist_value().to_string(),
+                ),
+                (MetadataField::Composer, ui.get_composer_value().to_string()),
+                (MetadataField::Genre, ui.get_genre_value().to_string()),
+                (MetadataField::Year, ui.get_year_value().to_string()),
+                (MetadataField::Track, ui.get_track_value().to_string()),
+                (MetadataField::Disc, ui.get_disc_value().to_string()),
+                (MetadataField::Comment, ui.get_comment_value().to_string()),
+            ];
+            for (field, value) in edits {
+                let _ = session.edit_selected(field, &value);
+            }
+
+            let report = session.save_selected();
+            set_rows(&ui, &session);
+            if let Some(file) = session.files.get(&active) {
+                populate_editor(&ui, file);
+            }
+            if report.succeeded.contains(&active) {
+                ui.set_status_text("Gespeichert".into());
+            } else {
+                ui.set_status_text("Speichern fehlgeschlagen".into());
             }
         });
     }
@@ -214,6 +142,106 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     ui.run()?;
     Ok(())
+}
+
+fn set_rows(ui: &MainWindow, session: &LibraryState) {
+    let visible_ids = session.visible_ids();
+    let rows = visible_ids
+        .iter()
+        .filter_map(|id| session.files.get(id))
+        .map(file_row)
+        .collect::<Vec<_>>();
+    ui.set_files(ModelRc::from(Rc::new(VecModel::from(rows))));
+    ui.set_file_count_text(format!("{} Dateien", session.files.len()).into());
+    ui.set_selected_index(
+        session
+            .active_file
+            .and_then(|id| visible_ids.iter().position(|visible_id| *visible_id == id))
+            .map(|index| index as i32)
+            .unwrap_or(-1),
+    );
+}
+
+fn file_row(file: &LibraryFile) -> FileRow {
+    FileRow {
+        filename: file_name(&file.path).into(),
+        path: file
+            .path
+            .parent()
+            .map(|parent| parent.to_string_lossy().into_owned())
+            .unwrap_or_default()
+            .into(),
+        format: file_extension(&file.path).to_uppercase().into(),
+        title: file.metadata.title.clone().unwrap_or_default().into(),
+        artist: file
+            .metadata
+            .artists
+            .first()
+            .cloned()
+            .unwrap_or_default()
+            .into(),
+        album: file.metadata.album.clone().unwrap_or_default().into(),
+        track: format_pair(file.metadata.track.as_ref()).into(),
+        year: file.metadata.year.clone().unwrap_or_default().into(),
+        genre: file
+            .metadata
+            .genre
+            .first()
+            .cloned()
+            .unwrap_or_default()
+            .into(),
+        length: "".into(),
+        bitrate: "".into(),
+    }
+}
+
+fn populate_editor(ui: &MainWindow, file: &LibraryFile) {
+    ui.set_file_path(file.path.to_string_lossy().into_owned().into());
+    ui.set_current_file_name(file_name(&file.path).into());
+    ui.set_format_label(file_extension(&file.path).to_uppercase().into());
+    ui.set_title_value(file.metadata.title.clone().unwrap_or_default().into());
+    ui.set_artist_value(
+        file.metadata
+            .artists
+            .first()
+            .cloned()
+            .unwrap_or_default()
+            .into(),
+    );
+    ui.set_album_value(file.metadata.album.clone().unwrap_or_default().into());
+    ui.set_album_artist_value(
+        file.metadata
+            .album_artist
+            .clone()
+            .unwrap_or_default()
+            .into(),
+    );
+    ui.set_composer_value(file.metadata.composer.clone().unwrap_or_default().into());
+    ui.set_genre_value(file.metadata.genre.join("; ").into());
+    ui.set_year_value(file.metadata.year.clone().unwrap_or_default().into());
+    ui.set_track_value(format_pair(file.metadata.track.as_ref()).into());
+    ui.set_disc_value(format_pair(file.metadata.disc.as_ref()).into());
+    ui.set_comment_value(file.metadata.comment.clone().unwrap_or_default().into());
+    ui.set_has_file(true);
+    ui.set_dirty(file.state == mp3tag_core::library::FileState::Dirty);
+}
+
+fn clear_editor(ui: &MainWindow) {
+    ui.set_has_file(false);
+    ui.set_dirty(false);
+    ui.set_status_text("Dateipfad unten eingeben und „Laden“ drücken".into());
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Unbenannte Datei".to_owned())
+}
+
+fn file_extension(path: &Path) -> String {
+    path.extension()
+        .map(|extension| extension.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "UNBEKANNT".to_owned())
 }
 
 fn format_pair(pair: Option<&NumberPair>) -> String {
