@@ -15,6 +15,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state: Rc<RefCell<Option<EditorState>>> = Rc::new(RefCell::new(None));
 
     {
+        let weak_ui = ui.as_weak();
+        ui.on_browse_requested(move || {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("Audiodateien", &["mp3", "flac", "m4a", "ogg", "wav"])
+                .pick_file()
+            {
+                let path = path.to_string_lossy().into_owned();
+                ui.set_file_path(path.clone().into());
+                ui.invoke_load_requested(path.into());
+            }
+        });
+    }
+
+    {
         let state = Rc::clone(&state);
         let weak_ui = ui.as_weak();
         ui.on_load_requested(move |path| {
