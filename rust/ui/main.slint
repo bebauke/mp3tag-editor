@@ -1,4 +1,4 @@
-import { Button, HorizontalBox, LineEdit, ListView, ScrollView, VerticalBox } from "std-widgets.slint";
+import { Button, HorizontalBox, ListView, ScrollView, VerticalBox } from "std-widgets.slint";
 
 export struct FileRow {
     filename: string,
@@ -23,6 +23,35 @@ component Panel inherits Rectangle {
 component FieldLabel inherits Text {
     color: #39434f;
     font-size: 12px;
+}
+
+component LightLineEdit inherits Rectangle {
+    in-out property <string> text;
+    in property <bool> enabled: true;
+    in property <string> field-label;
+    callback edited;
+
+    height: 32px;
+    min-width: 120px;
+    background: root.enabled ? #ffffff : #eef0f2;
+    border-color: root.enabled ? #b7c0ca : #d5dbe1;
+    border-width: 1px;
+    border-radius: 3px;
+
+    TextInput {
+        x: 10px;
+        y: 1px;
+        width: parent.width - 20px;
+        height: parent.height - 2px;
+        text <=> root.text;
+        color: root.enabled ? #1d2732 : #707984;
+        enabled: root.enabled;
+        accessible-role: text-input;
+        accessible-label: root.field-label;
+        accessible-enabled: root.enabled;
+        accessible-value <=> root.text;
+        edited => { root.edited(); }
+    }
 }
 
 export component MainWindow inherits Window {
@@ -162,11 +191,11 @@ export component MainWindow inherits Window {
                     spacing: 6px;
 
                     FieldLabel { text: "Titel:"; }
-                    title_input := LineEdit { enabled: root.has-file; text <=> root.title-value; accessible-label: "Titel"; edited => { root.dirty = true; } }
+                    title_input := LightLineEdit { enabled: root.has-file; text <=> root.title-value; field-label: "Titel"; edited => { root.dirty = true; } }
                     FieldLabel { text: "Künstler:"; }
-                    artist_input := LineEdit { enabled: root.has-file; text <=> root.artist-value; accessible-label: "Künstler"; edited => { root.dirty = true; } }
+                    artist_input := LightLineEdit { enabled: root.has-file; text <=> root.artist-value; field-label: "Künstler"; edited => { root.dirty = true; } }
                     FieldLabel { text: "Album:"; }
-                    album_input := LineEdit { enabled: root.has-file; text <=> root.album-value; accessible-label: "Album"; edited => { root.dirty = true; } }
+                    album_input := LightLineEdit { enabled: root.has-file; text <=> root.album-value; field-label: "Album"; edited => { root.dirty = true; } }
 
                     HorizontalBox {
                         spacing: 10px;
@@ -174,30 +203,30 @@ export component MainWindow inherits Window {
                             horizontal-stretch: 1;
                             spacing: 4px;
                             FieldLabel { text: "Jahr:"; }
-                            LineEdit { enabled: root.has-file; text <=> root.year-value; accessible-label: "Jahr"; edited => { root.dirty = true; } }
+                            LightLineEdit { enabled: root.has-file; text <=> root.year-value; field-label: "Jahr"; edited => { root.dirty = true; } }
                         }
                         VerticalBox {
                             horizontal-stretch: 1;
                             spacing: 4px;
                             FieldLabel { text: "Track:"; }
-                            LineEdit { enabled: root.has-file; text <=> root.track-value; accessible-label: "Track"; edited => { root.dirty = true; } }
+                            LightLineEdit { enabled: root.has-file; text <=> root.track-value; field-label: "Track"; edited => { root.dirty = true; } }
                         }
                         VerticalBox {
                             horizontal-stretch: 1;
                             spacing: 4px;
                             FieldLabel { text: "Genre:"; }
-                            LineEdit { enabled: root.has-file; text <=> root.genre-value; accessible-label: "Genre"; edited => { root.dirty = true; } }
+                            LightLineEdit { enabled: root.has-file; text <=> root.genre-value; field-label: "Genre"; edited => { root.dirty = true; } }
                         }
                     }
 
                     FieldLabel { text: "Kommentar:"; }
-                    LineEdit { enabled: root.has-file; text <=> root.comment-value; accessible-label: "Kommentar"; edited => { root.dirty = true; } }
+                    LightLineEdit { enabled: root.has-file; text <=> root.comment-value; field-label: "Kommentar"; edited => { root.dirty = true; } }
                     FieldLabel { text: "Album Artist:"; }
-                    LineEdit { enabled: root.has-file; text <=> root.album-artist-value; accessible-label: "Album Artist"; edited => { root.dirty = true; } }
+                    LightLineEdit { enabled: root.has-file; text <=> root.album-artist-value; field-label: "Album Artist"; edited => { root.dirty = true; } }
                     FieldLabel { text: "Komponist:"; }
-                    LineEdit { enabled: root.has-file; text <=> root.composer-value; accessible-label: "Komponist"; edited => { root.dirty = true; } }
+                    LightLineEdit { enabled: root.has-file; text <=> root.composer-value; field-label: "Komponist"; edited => { root.dirty = true; } }
                     FieldLabel { text: "Discnummer:"; }
-                    LineEdit { enabled: root.has-file; text <=> root.disc-value; accessible-label: "Discnummer"; edited => { root.dirty = true; } }
+                    LightLineEdit { enabled: root.has-file; text <=> root.disc-value; field-label: "Discnummer"; edited => { root.dirty = true; } }
 
                     Image {
                         source: root.cover-image;
@@ -259,15 +288,14 @@ export component MainWindow inherits Window {
             padding: 6px;
             spacing: 8px;
             Text { text: "Verzeichnis:"; vertical-alignment: center; color: #39434f; }
-            LineEdit {
+            LightLineEdit {
                 text <=> root.file-path;
-                placeholder-text: "Pfad zu einer MP3-Datei eingeben …";
+                field-label: "Verzeichnis";
                 horizontal-stretch: 1;
-                accessible-label: "Verzeichnis";
             }
             Button { text: "…"; accessible-label: "Verzeichnis auswählen"; }
             Text { text: "Filter:"; vertical-alignment: center; color: #39434f; }
-            LineEdit { text <=> root.filter-value; width: 260px; accessible-label: "Dateiliste filtern"; }
+            LightLineEdit { text <=> root.filter-value; field-label: "Dateiliste filtern"; width: 260px; }
         }
 
         Rectangle {
