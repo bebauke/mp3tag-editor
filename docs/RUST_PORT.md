@@ -9,6 +9,8 @@ inconsistent Python snapshot in `src/`.
 - `metadata/id3.rs` provides the first adapter for ID3 tags.
 - The adapter preserves existing frames when updating an existing file.
 - Artwork replacement is explicit and deterministic.
+- `write_atomic` writes to a same-directory temporary copy, validates by
+  reading it back, and only then replaces the original.
 - No UI or network code is part of the core.
 
 ## Planned boundaries

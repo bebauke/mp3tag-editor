@@ -6,5 +6,5 @@
 pub mod metadata;
 pub mod model;
 
-pub use metadata::{WriteOptions, WriteReport, read, write};
+pub use metadata::{WriteOptions, WriteReport, read, write, write_atomic};
 pub use model::{Artwork, ArtworkType, NumberPair, TrackMetadata};

@@ -3,7 +3,9 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use mp3tag_core::{Artwork, ArtworkType, NumberPair, TrackMetadata, WriteOptions, read, write};
+use mp3tag_core::{
+    Artwork, ArtworkType, NumberPair, TrackMetadata, WriteOptions, read, write, write_atomic,
+};
 
 fn temporary_fixture() -> PathBuf {
     let nonce = SystemTime::now()
@@ -58,6 +60,24 @@ fn id3_metadata_roundtrips_through_the_domain_model() {
     assert_eq!(actual.copyright, original.copyright);
     assert_eq!(actual.encoder, original.encoder);
     assert_eq!(actual.artwork, original.artwork);
+
+    fs::remove_file(path).expect("remove fixture");
+}
+
+#[test]
+fn atomic_write_replaces_only_after_validation() {
+    let path = temporary_fixture();
+    let mut file = File::create(&path).expect("create fixture");
+    file.write_all(b"not-a-real-audio-stream")
+        .expect("write fixture payload");
+
+    let metadata = TrackMetadata {
+        title: Some("Atomic".into()),
+        ..TrackMetadata::default()
+    };
+
+    write_atomic(&path, &metadata, WriteOptions::id3v24()).expect("atomic write");
+    assert_eq!(read(&path).expect("read result").title, metadata.title);
 
     fs::remove_file(path).expect("remove fixture");
 }
