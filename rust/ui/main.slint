@@ -13,6 +13,8 @@ export struct FileRow {
     length: string,
     bitrate: string,
     selected: bool,
+    state: string,
+    error-text: string,
 }
 
 component Panel inherits Rectangle {
@@ -109,6 +111,7 @@ export component MainWindow inherits Window {
     callback file-selected(int);
     callback selection-changed(int, bool);
     callback batch-title-requested(string);
+    callback filter-changed(string);
 
     MenuBar {
         Menu {
@@ -331,6 +334,7 @@ export component MainWindow inherits Window {
                             Text { text: "Titel"; width: 160px; font-weight: 600; color: #303943; }
                             Text { text: "Artist"; width: 130px; font-weight: 600; color: #303943; }
                             Text { text: "Album"; horizontal-stretch: 1; font-weight: 600; color: #303943; }
+                            Text { text: "Status"; width: 150px; font-weight: 600; color: #303943; }
                         }
                     }
 
@@ -354,8 +358,14 @@ export component MainWindow inherits Window {
                                 Text { text: row.path; width: 180px; color: #4a5560; overflow: elide; }
                                 Text { text: row.format; width: 55px; color: #28323c; }
                                 Text { text: row.title; width: 160px; color: #28323c; overflow: elide; }
-                                Text { text: row.artist; width: 130px; color: #28323c; overflow: elide; }
-                                Text { text: row.album; horizontal-stretch: 1; color: #28323c; overflow: elide; }
+                            Text { text: row.artist; width: 130px; color: #28323c; overflow: elide; }
+                            Text { text: row.album; horizontal-stretch: 1; color: #28323c; overflow: elide; }
+                            Text {
+                                text: row.error-text == "" ? row.state : row.error-text;
+                                width: 150px;
+                                color: row.error-text == "" ? #596574 : #b42318;
+                                overflow: elide;
+                            }
                             }
                         }
                     }
@@ -397,7 +407,12 @@ export component MainWindow inherits Window {
             }
             Button { text: "…"; accessible-label: "Verzeichnis auswählen"; }
             Text { text: "Filter:"; vertical-alignment: center; color: #39434f; }
-            LightLineEdit { text <=> root.filter-value; field-label: "Dateiliste filtern"; width: 260px; }
+            LightLineEdit {
+                text <=> root.filter-value;
+                field-label: "Dateiliste filtern";
+                width: 260px;
+                edited => { root.filter-changed(root.filter-value); }
+            }
         }
 
         Rectangle {

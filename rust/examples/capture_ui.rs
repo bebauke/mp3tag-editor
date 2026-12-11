@@ -47,6 +47,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             length: "04:32".into(),
             bitrate: "977 kbps".into(),
             selected: number == 1,
+            state: "Ready".into(),
+            error_text: "".into(),
         })
         .collect::<Vec<_>>();
     ui.set_files(ModelRc::from(std::rc::Rc::new(VecModel::from(rows))));

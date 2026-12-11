@@ -139,6 +139,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let state = Rc::clone(&state);
         let weak_ui = ui.as_weak();
+        ui.on_filter_changed(move |query| {
+            let Some(ui) = weak_ui.upgrade() else {
+                return;
+            };
+            let mut session = state.borrow_mut();
+            session.query = query.to_string();
+            set_rows(&ui, &session);
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak_ui = ui.as_weak();
         ui.on_batch_title_requested(move |title| {
             let Some(ui) = weak_ui.upgrade() else {
                 return;
@@ -509,6 +522,13 @@ fn file_row(file: &LibraryFile, selected: bool) -> FileRow {
         length: "".into(),
         bitrate: "".into(),
         selected,
+        state: format!("{:?}", file.state).into(),
+        error_text: file
+            .error
+            .as_ref()
+            .map(|error| error.message.clone())
+            .unwrap_or_default()
+            .into(),
     }
 }
 
