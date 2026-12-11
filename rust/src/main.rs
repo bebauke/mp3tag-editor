@@ -53,6 +53,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         format!("{} Datei(en) gespeichert", report.succeeded.len()).into(),
                     );
                 }
+                "undo" => {
+                    let mut session = state.borrow_mut();
+                    let count = session.undo();
+                    set_rows(&ui, &session);
+                    ui.set_status_text(format!("{count} Datei(en) zurückgesetzt").into());
+                }
+                "redo" => {
+                    let mut session = state.borrow_mut();
+                    let count = session.redo();
+                    set_rows(&ui, &session);
+                    ui.set_status_text(format!("{count} Datei(en) wiederhergestellt").into());
+                }
                 "file-browser" | "filter" => {
                     ui.set_status_text(format!("Ansicht: {action}").into());
                 }

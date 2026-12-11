@@ -230,8 +230,8 @@ export component MainWindow inherits Window {
                 } }
                 Button { text: "Alle speichern"; enabled: root.selection-count > 0; clicked => { root.action-requested("save-all"); } }
                 Rectangle { width: 1px; background: #cbd2da; }
-                Button { text: "↶"; enabled: false; accessible-label: "Rückgängig"; }
-                Button { text: "↷"; enabled: false; accessible-label: "Wiederholen"; }
+                Button { text: "↶"; enabled: true; accessible-label: "Rückgängig"; clicked => { root.action-requested("undo"); } }
+                Button { text: "↷"; enabled: true; accessible-label: "Wiederholen"; clicked => { root.action-requested("redo"); } }
                 Button { text: "Tag"; enabled: false; accessible-label: "Tag bearbeiten"; }
                 Button { text: "Cover"; enabled: false; accessible-label: "Cover bearbeiten"; }
                 Rectangle { horizontal-stretch: 1; }

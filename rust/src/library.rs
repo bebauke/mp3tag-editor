@@ -128,6 +128,14 @@ pub struct LibraryState {
     pub active_file: Option<FileId>,
     pub query: String,
     pub sort: SortSpec,
+    undo: Vec<EditSnapshot>,
+    redo: Vec<EditSnapshot>,
+}
+
+#[derive(Debug, Clone)]
+struct EditSnapshot {
+    before: BTreeMap<FileId, TrackMetadata>,
+    after: BTreeMap<FileId, TrackMetadata>,
 }
 
 impl LibraryState {
@@ -255,6 +263,10 @@ impl LibraryState {
         value: &str,
     ) -> Result<usize, LibraryError> {
         let ids: Vec<_> = self.selection.iter().copied().collect();
+        let before = ids
+            .iter()
+            .filter_map(|id| self.files.get(id).map(|file| (*id, file.metadata.clone())))
+            .collect();
         for id in &ids {
             let file = self
                 .files
@@ -264,7 +276,43 @@ impl LibraryState {
             file.state = FileState::Dirty;
             file.error = None;
         }
+        let after = ids
+            .iter()
+            .filter_map(|id| self.files.get(id).map(|file| (*id, file.metadata.clone())))
+            .collect();
+        if before != after {
+            self.undo.push(EditSnapshot { before, after });
+            self.redo.clear();
+        }
         Ok(ids.len())
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    pub fn undo(&mut self) -> usize {
+        let Some(snapshot) = self.undo.pop() else {
+            return 0;
+        };
+        let count = snapshot.before.len();
+        apply_snapshot(self, &snapshot.before);
+        self.redo.push(snapshot);
+        count
+    }
+
+    pub fn redo(&mut self) -> usize {
+        let Some(snapshot) = self.redo.pop() else {
+            return 0;
+        };
+        let count = snapshot.after.len();
+        apply_snapshot(self, &snapshot.after);
+        self.undo.push(snapshot);
+        count
     }
 
     pub fn save_selected(&mut self) -> SaveReport {
@@ -323,6 +371,16 @@ impl LibraryState {
     fn next_id(&mut self) -> FileId {
         self.next_id += 1;
         self.next_id
+    }
+}
+
+fn apply_snapshot(state: &mut LibraryState, snapshot: &BTreeMap<FileId, TrackMetadata>) {
+    for (id, metadata) in snapshot {
+        if let Some(file) = state.files.get_mut(id) {
+            file.metadata = metadata.clone();
+            file.state = FileState::Dirty;
+            file.error = None;
+        }
     }
 }
 
@@ -478,5 +536,28 @@ mod tests {
         let mut library = library;
         library.selection.insert(42);
         assert_eq!(library.selection.len(), 1);
+    }
+
+    #[test]
+    fn batch_edit_undoes_and_redoes_by_file_id() {
+        let mut library = LibraryState::default();
+        library.files.insert(
+            7,
+            super::LibraryFile {
+                id: 7,
+                path: "track.mp3".into(),
+                metadata: TrackMetadata::default(),
+                original_metadata: TrackMetadata::default(),
+                state: FileState::Ready,
+                error: None,
+            },
+        );
+        library.selection.insert(7);
+        library.edit_selected(MetadataField::Title, "New").unwrap();
+        assert!(library.can_undo());
+        assert_eq!(library.undo(), 1);
+        assert_eq!(library.files[&7].metadata.title, None);
+        assert_eq!(library.redo(), 1);
+        assert_eq!(library.files[&7].metadata.title.as_deref(), Some("New"));
     }
 }
