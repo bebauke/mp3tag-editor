@@ -1,0 +1,89 @@
+import { Button, GroupBox, HorizontalBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
+
+export component MainWindow inherits Window {
+    title: "MP3Tag Editor";
+    width: 960px;
+    height: 640px;
+
+    in-out property <string> file-path;
+    in-out property <string> title-value;
+    in-out property <string> artist-value;
+    in-out property <string> album-value;
+    in-out property <string> status-text: "Bereit";
+    in-out property <bool> has-file: false;
+    in-out property <bool> dirty: false;
+
+    callback load-requested(string);
+    callback save-requested(string, string, string, string);
+
+    VerticalBox {
+        padding: 16px;
+        spacing: 12px;
+
+        HorizontalBox {
+            spacing: 8px;
+            LineEdit {
+                placeholder-text: "Pfad zu einer MP3-Datei";
+                text <=> root.file-path;
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: "Laden";
+                clicked => {
+                    root.load-requested(root.file-path);
+                }
+            }
+        }
+
+        GroupBox {
+            title: "Metadaten";
+            enabled: root.has-file;
+
+            ScrollView {
+                VerticalBox {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    Text { text: "Titel"; }
+                    LineEdit {
+                        text <=> root.title-value;
+                        edited => { root.dirty = true; }
+                    }
+
+                    Text { text: "Künstler"; }
+                    LineEdit {
+                        text <=> root.artist-value;
+                        edited => { root.dirty = true; }
+                    }
+
+                    Text { text: "Album"; }
+                    LineEdit {
+                        text <=> root.album-value;
+                        edited => { root.dirty = true; }
+                    }
+                }
+            }
+        }
+
+        HorizontalBox {
+            spacing: 8px;
+            Button {
+                text: "Speichern";
+                enabled: root.has-file && root.dirty;
+                clicked => {
+                    root.save-requested(
+                        root.file-path,
+                        root.title-value,
+                        root.artist-value,
+                        root.album-value
+                    );
+                }
+            }
+            Text {
+                text: root.status-text;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

@@ -164,6 +164,24 @@ fn validate(
             field: "album_artist",
         });
     }
+    if expected.composer != actual.composer {
+        return Err(MetadataError::Validation {
+            path: path.to_owned(),
+            field: "composer",
+        });
+    }
+    if expected.genre != actual.genre {
+        return Err(MetadataError::Validation {
+            path: path.to_owned(),
+            field: "genre",
+        });
+    }
+    if expected.year != actual.year {
+        return Err(MetadataError::Validation {
+            path: path.to_owned(),
+            field: "year",
+        });
+    }
     if expected.track != actual.track {
         return Err(MetadataError::Validation {
             path: path.to_owned(),
@@ -174,6 +192,24 @@ fn validate(
         return Err(MetadataError::Validation {
             path: path.to_owned(),
             field: "disc",
+        });
+    }
+    if expected.comment != actual.comment {
+        return Err(MetadataError::Validation {
+            path: path.to_owned(),
+            field: "comment",
+        });
+    }
+    if expected.copyright != actual.copyright {
+        return Err(MetadataError::Validation {
+            path: path.to_owned(),
+            field: "copyright",
+        });
+    }
+    if expected.encoder != actual.encoder {
+        return Err(MetadataError::Validation {
+            path: path.to_owned(),
+            field: "encoder",
         });
     }
     if expected.artwork != actual.artwork {

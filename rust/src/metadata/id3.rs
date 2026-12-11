@@ -21,7 +21,9 @@ pub fn read(path: &Path) -> Result<TrackMetadata, MetadataError> {
         album_artist: tag.album_artist().map(str::to_owned),
         composer: text(&tag, "TCOM").map(str::to_owned),
         genre: tag.genre().into_iter().map(str::to_owned).collect(),
-        year: tag.year().map(|year| year.to_string()),
+        year: text(&tag, "TDRC")
+            .map(str::to_owned)
+            .or_else(|| tag.year().map(|year| year.to_string())),
         track: pair(tag.track(), tag.total_tracks()),
         disc: pair(tag.disc(), tag.total_discs()),
         comment: tag.comments().next().map(|comment| comment.text.clone()),
@@ -51,51 +53,95 @@ pub fn write(
     let path_display = path.display().to_string();
     let mut tag = match Tag::read_from_path(path) {
         Ok(tag) => tag,
-        Err(_) => Tag::new(),
+        Err(error) if matches!(&error.kind, ::id3::ErrorKind::NoTag) => Tag::new(),
+        Err(source) => {
+            return Err(MetadataError::Id3 {
+                path: path_display,
+                source,
+            });
+        }
     };
 
-    if let Some(value) = &metadata.title {
-        tag.set_title(value);
+    match &metadata.title {
+        Some(value) => tag.set_title(value),
+        None => {
+            tag.remove("TIT2");
+        }
     }
-    if !metadata.artists.is_empty() {
+    if metadata.artists.is_empty() {
+        tag.remove("TPE1");
+    } else {
         tag.set_artist(metadata.artists.join("; "));
     }
-    if let Some(value) = &metadata.album {
-        tag.set_album(value);
+    match &metadata.album {
+        Some(value) => tag.set_album(value),
+        None => {
+            tag.remove("TALB");
+        }
     }
-    if let Some(value) = &metadata.album_artist {
-        tag.set_album_artist(value);
+    match &metadata.album_artist {
+        Some(value) => tag.set_album_artist(value),
+        None => {
+            tag.remove("TPE2");
+        }
     }
-    if let Some(value) = &metadata.composer {
-        tag.set_text("TCOM", value);
+    match &metadata.composer {
+        Some(value) => tag.set_text("TCOM", value),
+        None => {
+            tag.remove("TCOM");
+        }
     }
-    if !metadata.genre.is_empty() {
+    if metadata.genre.is_empty() {
+        tag.remove("TCON");
+    } else {
         tag.set_genre(metadata.genre.join("; "));
     }
-    if let Some(value) = &metadata.year
-        && let Ok(year) = value.parse::<i32>()
-    {
-        tag.set_year(year);
+    match &metadata.year {
+        Some(value) if value.parse::<i32>().is_ok() => {
+            tag.set_year(value.parse().expect("year was checked above"));
+        }
+        Some(value) => tag.set_text("TDRC", value),
+        None => {
+            tag.remove("TYER");
+            tag.remove("TDRC");
+        }
     }
-    if let Some(pair) = &metadata.track {
-        set_pair(&mut tag, pair, true);
+    match &metadata.track {
+        Some(pair) => set_pair(&mut tag, pair, true),
+        None => {
+            tag.remove("TRCK");
+        }
     }
-    if let Some(pair) = &metadata.disc {
-        set_pair(&mut tag, pair, false);
+    match &metadata.disc {
+        Some(pair) => set_pair(&mut tag, pair, false),
+        None => {
+            tag.remove("TPOS");
+        }
     }
-    if let Some(value) = &metadata.comment {
-        tag.remove("COMM");
-        tag.add_frame(Comment {
-            lang: "eng".to_owned(),
-            description: String::new(),
-            text: value.clone(),
-        });
+    match &metadata.comment {
+        Some(value) => {
+            tag.remove("COMM");
+            tag.add_frame(Comment {
+                lang: "eng".to_owned(),
+                description: String::new(),
+                text: value.clone(),
+            });
+        }
+        None => {
+            tag.remove("COMM");
+        }
     }
-    if let Some(value) = &metadata.copyright {
-        tag.set_text("TCOP", value);
+    match &metadata.copyright {
+        Some(value) => tag.set_text("TCOP", value),
+        None => {
+            tag.remove("TCOP");
+        }
     }
-    if let Some(value) = &metadata.encoder {
-        tag.set_text("TENC", value);
+    match &metadata.encoder {
+        Some(value) => tag.set_text("TENC", value),
+        None => {
+            tag.remove("TENC");
+        }
     }
 
     // Replacing pictures is explicit and keeps the operation deterministic.

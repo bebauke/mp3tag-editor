@@ -8,6 +8,8 @@ inconsistent Python snapshot in `src/`.
 - `model.rs` defines the format-independent metadata model.
 - `metadata/id3.rs` provides the first adapter for ID3 tags.
 - The adapter preserves existing frames when updating an existing file.
+- Malformed existing ID3 data is rejected instead of being silently
+  overwritten as a new tag.
 - Artwork replacement is explicit and deterministic.
 - `write_atomic` writes to a same-directory temporary copy, validates by
   reading it back, and only then replaces the original.

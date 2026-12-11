@@ -81,3 +81,29 @@ fn atomic_write_replaces_only_after_validation() {
 
     fs::remove_file(path).expect("remove fixture");
 }
+
+#[test]
+fn empty_fields_are_removed_instead_of_left_behind() {
+    let path = temporary_fixture();
+    let mut file = File::create(&path).expect("create fixture");
+    file.write_all(b"not-a-real-audio-stream")
+        .expect("write fixture payload");
+
+    let initial = TrackMetadata {
+        title: Some("Before".into()),
+        album: Some("Remove me".into()),
+        ..TrackMetadata::default()
+    };
+    write(&path, &initial, WriteOptions::id3v24()).expect("write initial tag");
+
+    let replacement = TrackMetadata {
+        title: Some("After".into()),
+        ..TrackMetadata::default()
+    };
+    write_atomic(&path, &replacement, WriteOptions::id3v24()).expect("clear album");
+    let actual = read(&path).expect("read result");
+    assert_eq!(actual.title, replacement.title);
+    assert_eq!(actual.album, None);
+
+    fs::remove_file(path).expect("remove fixture");
+}

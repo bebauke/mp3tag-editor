@@ -3,8 +3,13 @@
 //! The core deliberately has no UI dependencies. Slint will consume this API
 //! in a later milestone, while format adapters remain independently testable.
 
+pub mod app;
 pub mod metadata;
 pub mod model;
 
-pub use metadata::{WriteOptions, WriteReport, read, write, write_atomic};
+pub mod ui {
+    slint::include_modules!();
+}
+
+pub use metadata::{MetadataError, WriteOptions, WriteReport, read, write, write_atomic};
 pub use model::{Artwork, ArtworkType, NumberPair, TrackMetadata};
