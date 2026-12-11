@@ -1,0 +1,23 @@
+name: Rust and Slint
+
+on:
+  push:
+    branches: [main, rust-slint]
+  pull_request:
+    branches: [main, rust-slint]
+
+jobs:
+  rust:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo test --all-targets
+      - run: cargo clippy --all-targets -- -D warnings

@@ -35,6 +35,23 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 ```
 
+## UI test strategy
+
+The UI uses three complementary test levels:
+
+1. **State/service tests** (`src/app.rs`) verify dirty-state transitions and
+   business rules without a UI backend.
+2. **Headless Slint contract tests** (`tests/ui.rs`) use
+   `i-slint-backend-testing` to instantiate the component, set properties and
+   assert callback payloads. These are fast and stable on CI.
+3. **Visual tests** should be added only for intentional layout changes using
+   Slint's testing renderer and approved image snapshots. They are useful for
+   spacing, clipping, focus and high-DPI regressions, but should not replace
+   semantic callback tests.
+
+The metadata roundtrip tests remain separate because a passing UI test must
+not be mistaken for proof that a media file was written correctly.
+
 The Python files are reference material only. Their provenance and licensing
 are inconsistent, so the Rust implementation is a clean-room rewrite and
 must not copy code or assume that the repository-level `LICENSE` covers every
