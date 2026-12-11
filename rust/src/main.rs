@@ -44,6 +44,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ),
                 "save-all" => {
                     let mut session = state.borrow_mut();
+                    if ui.get_dirty() {
+                        sync_editor_to_active(&mut session, &ui, None);
+                    }
                     let report = session.save_all();
                     set_rows(&ui, &session);
                     ui.set_status_text(
@@ -458,26 +461,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             }
 
-            session.clear_selection();
-            let _ = session.select(active, true);
-            let edits = [
-                (MetadataField::Title, title.to_string()),
-                (MetadataField::Artist, artist.to_string()),
-                (MetadataField::Album, album.to_string()),
-                (
-                    MetadataField::AlbumArtist,
-                    ui.get_album_artist_value().to_string(),
-                ),
-                (MetadataField::Composer, ui.get_composer_value().to_string()),
-                (MetadataField::Genre, ui.get_genre_value().to_string()),
-                (MetadataField::Year, ui.get_year_value().to_string()),
-                (MetadataField::Track, ui.get_track_value().to_string()),
-                (MetadataField::Disc, ui.get_disc_value().to_string()),
-                (MetadataField::Comment, ui.get_comment_value().to_string()),
-            ];
-            for (field, value) in edits {
-                let _ = session.edit_selected(field, &value);
-            }
+            sync_editor_to_active(
+                &mut session,
+                &ui,
+                Some((title.as_str(), artist.as_str(), album.as_str())),
+            );
 
             let report = session.save_selected();
             set_rows(&ui, &session);
@@ -498,6 +486,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     ui.run()?;
     Ok(())
+}
+
+fn sync_editor_to_active(
+    session: &mut LibraryState,
+    ui: &MainWindow,
+    common: Option<(&str, &str, &str)>,
+) -> bool {
+    let Some(active) = session.active_file else {
+        return false;
+    };
+    session.clear_selection();
+    let _ = session.select(active, true);
+    let (title, artist, album) = common
+        .map(|(title, artist, album)| (title.to_owned(), artist.to_owned(), album.to_owned()))
+        .unwrap_or_else(|| {
+            (
+                ui.get_title_value().to_string(),
+                ui.get_artist_value().to_string(),
+                ui.get_album_value().to_string(),
+            )
+        });
+    let edits = [
+        (MetadataField::Title, title),
+        (MetadataField::Artist, artist),
+        (MetadataField::Album, album),
+        (
+            MetadataField::AlbumArtist,
+            ui.get_album_artist_value().to_string(),
+        ),
+        (MetadataField::Composer, ui.get_composer_value().to_string()),
+        (MetadataField::Genre, ui.get_genre_value().to_string()),
+        (MetadataField::Year, ui.get_year_value().to_string()),
+        (MetadataField::Track, ui.get_track_value().to_string()),
+        (MetadataField::Disc, ui.get_disc_value().to_string()),
+        (MetadataField::Comment, ui.get_comment_value().to_string()),
+    ];
+    for (field, value) in edits {
+        let _ = session.edit_selected(field, &value);
+    }
+    true
 }
 
 fn set_rows(ui: &MainWindow, session: &LibraryState) {
