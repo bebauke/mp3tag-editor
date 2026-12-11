@@ -4,12 +4,21 @@
 //! part of the on-disk format and allows new defaults to be introduced
 //! without making old preference files unusable.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer, Serialize};
+use thiserror::Error;
 
 /// Version of the current serialized settings format.
 pub const SETTINGS_VERSION: u32 = 1;
+
+#[derive(Debug, Error)]
+pub enum SettingsError {
+    #[error("settings I/O failed: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("settings JSON is invalid: {0}")]
+    Json(#[from] serde_json::Error),
+}
 
 /// Application color scheme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -75,6 +84,23 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn load_from_path(path: &Path) -> Result<Self, SettingsError> {
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        let contents = std::fs::read_to_string(path)?;
+        Ok(serde_json::from_str(&contents)?)
+    }
+
+    pub fn save_to_path(&self, path: &Path) -> Result<(), SettingsError> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let contents = serde_json::to_string_pretty(self)?;
+        std::fs::write(path, contents)?;
+        Ok(())
+    }
+
     /// Upgrade settings loaded from an older format to the current format.
     ///
     /// Version zero is the implicit version used by early, unversioned

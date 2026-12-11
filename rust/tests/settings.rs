@@ -2,6 +2,7 @@
 mod settings;
 
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use settings::{SETTINGS_VERSION, Settings, Theme, ViewSettings};
 
@@ -61,4 +62,23 @@ fn unknown_fields_are_ignored_and_unversioned_settings_are_migrated() {
     assert!(!settings.filter_bar);
     assert!(!settings.view.show_file_list);
     assert!(settings.view.show_tag_editor);
+}
+
+#[test]
+fn settings_persist_to_and_load_from_disk() {
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!("mp3tag-settings-{nonce}.json"));
+    let original = Settings {
+        theme: Theme::Light,
+        recursive_scan: true,
+        ..Settings::default()
+    };
+
+    original.save_to_path(&path).expect("save settings");
+    let loaded = Settings::load_from_path(&path).expect("load settings");
+    assert_eq!(loaded, original);
+    std::fs::remove_file(path).expect("remove settings");
 }

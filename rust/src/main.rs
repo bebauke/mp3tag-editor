@@ -22,7 +22,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .validate()
         .expect("built-in action registry must be valid");
     let state = Rc::new(RefCell::new(LibraryState::default()));
-    let settings = Rc::new(RefCell::new(Settings::default()));
+    let settings = Rc::new(RefCell::new(
+        settings_path()
+            .and_then(|path| Settings::load_from_path(&path).ok())
+            .unwrap_or_default(),
+    ));
     set_rows(&ui, &state.borrow());
     clear_editor(&ui);
 
@@ -290,6 +294,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut current = settings.borrow_mut();
             current.recursive_scan = recursive;
             current.show_hidden_files = show_hidden;
+            if let Some(path) = settings_path() {
+                let _ = current.save_to_path(&path);
+            }
             ui.set_status_text("Einstellungen gespeichert".into());
         });
     }
@@ -660,4 +667,11 @@ fn format_pair(pair: Option<&NumberPair>) -> String {
         None => pair.number.to_string(),
     })
     .unwrap_or_default()
+}
+
+fn settings_path() -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))?;
+    Some(base.join("Mp3tag").join("settings.json"))
 }
