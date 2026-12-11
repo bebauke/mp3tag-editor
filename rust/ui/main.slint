@@ -45,7 +45,7 @@ export component MainWindow inherits Window {
     in-out property <string> composer-value;
     in-out property <string> disc-value;
     in-out property <string> filter-value;
-    in-out property <string> status-text: "Bereit";
+    in-out property <string> status-text: "Dateipfad unten eingeben und „Laden“ drücken";
     in-out property <string> file-count-text: "0 Dateien";
     in-out property <bool> has-file: false;
     in-out property <bool> dirty: false;
@@ -112,19 +112,21 @@ export component MainWindow inherits Window {
             HorizontalBox {
                 padding: 5px;
                 spacing: 6px;
-                Button { text: "Öffnen"; accessible-label: "Dateien öffnen"; }
-                Button { text: "Ordner"; accessible-label: "Ordner öffnen"; }
+                Button { text: "Öffnen"; enabled: false; accessible-label: "Dateien öffnen"; }
+                Button { text: "Ordner"; enabled: false; accessible-label: "Ordner öffnen"; }
                 Button { text: "Speichern"; enabled: root.has-file && root.dirty; accessible-label: "Änderungen speichern"; clicked => {
                     root.save-requested(root.file-path, root.title-value, root.artist-value, root.album-value);
                 } }
                 Rectangle { width: 1px; background: #cbd2da; }
-                Button { text: "↶"; accessible-label: "Rückgängig"; }
-                Button { text: "↷"; accessible-label: "Wiederholen"; }
-                Button { text: "Tag"; accessible-label: "Tag bearbeiten"; }
-                Button { text: "Cover"; accessible-label: "Cover bearbeiten"; }
+                Button { text: "↶"; enabled: false; accessible-label: "Rückgängig"; }
+                Button { text: "↷"; enabled: false; accessible-label: "Wiederholen"; }
+                Button { text: "Tag"; enabled: false; accessible-label: "Tag bearbeiten"; }
+                Button { text: "Cover"; enabled: false; accessible-label: "Cover bearbeiten"; }
                 Rectangle { horizontal-stretch: 1; }
                 load_button := Button {
                     text: "Laden";
+                    primary: true;
+                    enabled: true;
                     accessible-label: "Datei laden";
                     clicked => { root.load-requested(root.file-path); }
                 }
@@ -240,7 +242,12 @@ export component MainWindow inherits Window {
             padding: 6px;
             spacing: 8px;
             Text { text: "Verzeichnis:"; vertical-alignment: center; color: #39434f; }
-            LineEdit { text <=> root.file-path; horizontal-stretch: 1; accessible-label: "Verzeichnis"; }
+            LineEdit {
+                text <=> root.file-path;
+                placeholder-text: "Pfad zu einer MP3-Datei eingeben …";
+                horizontal-stretch: 1;
+                accessible-label: "Verzeichnis";
+            }
             Button { text: "…"; accessible-label: "Verzeichnis auswählen"; }
             Text { text: "Filter:"; vertical-alignment: center; color: #39434f; }
             LineEdit { text <=> root.filter-value; width: 260px; accessible-label: "Dateiliste filtern"; }

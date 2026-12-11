@@ -1,0 +1,8 @@
+# The original Python/HTML snapshot is retained as historical reference only.
+/src/** linguist-vendored
+/tests/** linguist-vendored
+/docs/** linguist-documentation
+/*.html linguist-generated
+
+# The active implementation is the Rust/Slint tree.
+/rust/** linguist-language=Rust

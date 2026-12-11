@@ -21,6 +21,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak_ui.upgrade() else {
                 return;
             };
+            if path.trim().is_empty() {
+                ui.set_status_text("Bitte zuerst einen Dateipfad eingeben".into());
+                return;
+            }
             match EditorState::load(Path::new(path.as_str())) {
                 Ok(loaded) => {
                     ui.set_file_path(path);
